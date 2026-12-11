@@ -24,6 +24,11 @@ say leaves your computer.
 | "next slide" (please) | Next slide |
 | "previous slide" (please) | Previous slide |
 | "go to the beginning" | First slide |
+| "first slide" / "last slide" | Jump to the first / last slide |
+| "go to slide five" / "slide twenty one" / "slide 7" (1 to 999) | Jump to that slide number |
+| "black screen" | Black out the screen |
+| "resume" | Leave the black screen (only after "black screen") |
+| "start presentation" | Start the slideshow (F5) |
 | "end presentation" / "stop presentation" | Exit the slideshow |
 
 ## Quick start (from source)
