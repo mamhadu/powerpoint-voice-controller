@@ -44,6 +44,19 @@ Ready-made executables are published on the
 [Releases page](../../releases). Each release has generated release notes
 describing every change and new feature.
 
+## Windows security notice
+
+> **Windows may warn that this app is from an unknown publisher.**
+> The executables published here are not yet digitally signed (code signing
+> requires a paid certificate), so Windows SmartScreen can show "Windows
+> protected your PC" or "Unknown publisher" when you first run the file. This is
+> expected for unsigned software and does not by itself indicate a problem.
+>
+> To run the app anyway, choose **More info** and then **Run anyway**. To
+> confirm the download is authentic, compare its SHA-256 checksum with the
+> `.sha256` file attached to the same release, or build the app yourself from
+> source (see below). The complete source code is public for review.
+
 ## Build a standalone executable
 
 ```powershell
