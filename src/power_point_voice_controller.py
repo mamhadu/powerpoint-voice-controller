@@ -4,6 +4,7 @@ import json
 import queue
 import re
 import time
+from array import array
 import threading
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -63,6 +64,8 @@ audio_state = AUDIO_NONE
 def set_audio_state(state):
     global audio_state
     audio_state = state
+    if state != AUDIO_READY:
+        reset_audio_level()
 
 
 # ============================================================
@@ -266,6 +269,54 @@ def select_input_device():
 
 
 # ============================================================
+# AUDIO LEVEL
+# ============================================================
+
+LEVEL_ATTACK = 0.6   # smoothing weight when the level rises (fast)
+LEVEL_DECAY = 0.15   # smoothing weight when the level falls (slow)
+
+_audio_level = 0.0
+
+
+def compute_level(data):
+    """Peak level of little-endian int16 mono PCM, normalised to 0.0..1.0.
+
+    A trailing odd byte is ignored. Cheap enough for the PortAudio callback.
+    """
+    n = len(data) - (len(data) % 2)
+    if n <= 0:
+        return 0.0
+
+    samples = array("h")
+    samples.frombytes(bytes(data[:n]))
+    if sys.byteorder == "big":
+        samples.byteswap()
+
+    peak = max(max(samples), -min(samples))
+    return min(peak / 32768.0, 1.0)
+
+
+def update_audio_level(data):
+    global _audio_level
+    try:
+        target = compute_level(data)
+    except Exception:
+        return
+    weight = LEVEL_ATTACK if target > _audio_level else LEVEL_DECAY
+    _audio_level += (target - _audio_level) * weight
+
+
+def reset_audio_level():
+    global _audio_level
+    _audio_level = 0.0
+
+
+def get_audio_level():
+    """Smoothed microphone level, 0.0..1.0 (0.0 when no stream is running)."""
+    return _audio_level
+
+
+# ============================================================
 # AUDIO STREAM
 # ============================================================
 
@@ -280,6 +331,8 @@ def clear_audio_queue():
 def audio_callback(indata, frames, callback_time, status):
     if status:
         print(f"[AUDIO WARNING] {status}")
+
+    update_audio_level(indata)
 
     try:
         audio_queue.put_nowait(bytes(indata))
@@ -602,6 +655,9 @@ def run_device(device, model):
         set_audio_state(AUDIO_NOT_READY)
         print(f"[AUDIO ERROR] {exc}")
         return "error"
+
+    finally:
+        reset_audio_level()
 
 
 # ============================================================
