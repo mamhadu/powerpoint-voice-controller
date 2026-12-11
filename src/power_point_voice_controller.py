@@ -14,6 +14,8 @@ import win32gui
 from pynput import keyboard
 from vosk import Model, KaldiRecognizer
 
+import user_aliases
+
 
 # ============================================================
 # CONFIGURATION
@@ -373,21 +375,37 @@ def is_powerpoint_foreground():
 # TOLERANT COMMAND MATCHING
 # ============================================================
 
-# (phrase, command name, key). Phrases are matched after filler
+# A command action is a tuple of steps: ("press", key) presses a key,
+# ("type", text) types text.
+PRESS_RIGHT = (("press", "right"),)
+PRESS_LEFT = (("press", "left"),)
+PRESS_HOME = (("press", "home"),)
+PRESS_END = (("press", "end"),)
+PRESS_ESC = (("press", "esc"),)
+PRESS_F5 = (("press", "f5"),)
+PRESS_B = (("press", "b"),)
+
+CMD_BLACK = "Black screen"
+CMD_RESUME = "Resume"
+
+# (phrase, command name, steps). Phrases are matched after filler
 # words are removed, so "go to the beginning" == "go to beginning".
+# The first phrase listed for a command is its canonical phrase.
 COMMANDS = (
-    ("next slide", "Next slide", "right"),
-    ("previous slide", "Previous slide", "left"),
-    ("go to beginning", "Go to beginning", "home"),
-    ("end presentation", "End presentation", "esc"),
-    ("stop presentation", "End presentation", "esc"),
+    ("next slide", "Next slide", PRESS_RIGHT),
+    ("previous slide", "Previous slide", PRESS_LEFT),
+    ("first slide", "First slide", PRESS_HOME),
+    ("last slide", "Last slide", PRESS_END),
+    ("go to beginning", "Go to beginning", PRESS_HOME),
+    ("black screen", CMD_BLACK, PRESS_B),
+    ("resume", CMD_RESUME, PRESS_B),
+    ("start presentation", "Start presentation", PRESS_F5),
+    ("end presentation", "End presentation", PRESS_ESC),
+    ("stop presentation", "End presentation", PRESS_ESC),
 )
 
 # Words ignored when matching (politeness / articles).
-FILLER_WORDS = {
-    "the", "a", "please", "now", "ok", "okay", "thanks", "thank",
-    "you", "uh", "um", "and",
-}
+FILLER_WORDS = user_aliases.FILLER_WORDS
 
 # Known Vosk mis-recognitions, per expected word.
 WORD_ALIASES = {
@@ -396,6 +414,9 @@ WORD_ALIASES = {
     "previous": {"previews", "preview", "pervious"},
     "beginning": {"beginnings", "beginning's", "begining"},
     "presentation": {"presentations", "presentation's"},
+    "black": {"blank", "blacks"},
+    "screen": {"screens"},
+    "first": {"fist"},
 }
 
 # Fuzzy (similarity) matching is only allowed for longer words;
@@ -407,9 +428,48 @@ FUZZY_MIN_RATIO = 0.80
 # so ordinary sentences that merely contain a command are ignored.
 MAX_EXTRA_WORDS = 1
 
+# "go to slide N" / "slide N"
+GOTO_SLIDE_PREFIX = ("go", "to")
+GOTO_SLIDE_WORDS = {"slide", "slides"}
+MAX_SLIDE_NUMBER = 999
+
+_UNITS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9,
+}
+_TEENS = {
+    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19,
+}
+_TENS = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+# Vosk homophones of number words, only trusted as the last number word.
+_HOMOPHONES = {"to": 2, "too": 2, "for": 4, "won": 1, "ate": 8}
+
+
+def command_choices():
+    """Canonical, human-readable command phrases (e.g. for a dropdown)."""
+    choices = []
+    seen = set()
+
+    for phrase, name, _steps in COMMANDS:
+        if name not in seen:
+            seen.add(name)
+            choices.append(phrase)
+
+    return choices
+
+
+user_aliases.set_target_validator(
+    lambda phrase: phrase in command_choices()
+)
+
 
 def tokenize(text):
-    words = re.findall(r"[a-z']+", text.lower())
+    words = re.findall(r"[a-z0-9']+", text.lower())
     return [word for word in words if word not in FILLER_WORDS]
 
 
@@ -427,22 +487,100 @@ def word_matches(heard, expected):
     return False
 
 
-def match_command(text):
-    """
-    Return (command_name, key) for the utterance, or None.
+def parse_number(words):
+    """Parse spoken digits/words (1..999) into an int, or None."""
+    if not words:
+        return None
 
-    Every word of the command phrase must be matched in order and
-    contiguously, allowing known recognition variants, and the
-    utterance may contain at most MAX_EXTRA_WORDS other words.
-    """
+    if len(words) == 1 and words[0].isdigit():
+        value = int(words[0])
+        return value if 1 <= value <= MAX_SLIDE_NUMBER else None
 
-    heard = tokenize(text)
+    value = 0
+    rest = list(words)
 
-    for phrase, command, key in COMMANDS:
+    # Optional hundreds: "[one|two|...] hundred" ("a" is a filler word).
+    if "hundred" in rest:
+        index = rest.index("hundred")
+
+        if index == 0:
+            hundreds = 1
+        elif index == 1 and rest[0] in _UNITS:
+            hundreds = _UNITS[rest[0]]
+        else:
+            return None
+
+        value = hundreds * 100
+        rest = rest[index + 1:]
+
+        if not rest:
+            return value
+
+    homophone = _HOMOPHONES
+    if len(rest) == 1:
+        word = rest[0]
+
+        if word in _UNITS:
+            return value + _UNITS[word]
+
+        if word in _TEENS:
+            return value + _TEENS[word]
+
+        if word in _TENS:
+            return value + _TENS[word]
+
+        if word in homophone:
+            return value + homophone[word]
+
+        return None
+
+    if len(rest) == 2 and rest[0] in _TENS:
+        last = rest[1]
+
+        if last in _UNITS:
+            return value + _TENS[rest[0]] + _UNITS[last]
+
+        if last in homophone:
+            return value + _TENS[rest[0]] + homophone[last]
+
+    return None
+
+
+def match_slide_number(heard):
+    """Match "go to slide N" / "slide N" -> (name, steps) or None."""
+    words = list(heard)
+
+    if len(words) >= 3 and tuple(words[:2]) == GOTO_SLIDE_PREFIX:
+        words = words[2:]
+        slide_ok = lambda w: w in GOTO_SLIDE_WORDS or word_matches(w, "slide")
+    else:
+        slide_ok = lambda w: w in GOTO_SLIDE_WORDS
+
+    if len(words) < 2 or not slide_ok(words[0]):
+        return None
+
+    number = parse_number(words[1:])
+
+    if number is None:
+        return None
+
+    return (
+        f"Go to slide {number}",
+        (("type", str(number)), ("press", "enter")),
+    )
+
+
+def _match_phrase(heard, wanted):
+    """Match one canonical phrase (by its tokens) against heard tokens."""
+    for phrase, command, steps in COMMANDS:
+        if wanted is not None and phrase != wanted:
+            continue
+
         expected = phrase.split()
         size = len(expected)
+        extra = 0 if wanted is not None else MAX_EXTRA_WORDS
 
-        if not size <= len(heard) <= size + MAX_EXTRA_WORDS:
+        if not size <= len(heard) <= size + extra:
             continue
 
         for start in range(len(heard) - size + 1):
@@ -451,17 +589,92 @@ def match_command(text):
             if all(
                 word_matches(h, e) for h, e in zip(window, expected)
             ):
-                return command, key
+                return command, steps
 
     return None
 
 
+def match_command(text):
+    """
+    Return (command_name, steps) for the utterance, or None.
+
+    steps is a tuple of ("press", key) / ("type", text) actions.
+    User aliases are consulted first (exact match on the filler-stripped
+    words). Otherwise every word of a command phrase must be matched in
+    order and contiguously, allowing known recognition variants, and the
+    utterance may contain at most MAX_EXTRA_WORDS other words.
+    """
+
+    heard = tokenize(text)
+
+    if not heard:
+        return None
+
+    target = user_aliases.lookup(" ".join(heard))
+
+    if target is not None:
+        aliased = _match_phrase(tokenize(target), target)
+
+        if aliased is not None:
+            return aliased
+
+    numbered = match_slide_number(heard)
+
+    if numbered is not None:
+        return numbered
+
+    return _match_phrase(heard, None)
+
+
+# ============================================================
+# EVENT HOOKS AND COMMAND EXECUTION
+# ============================================================
+
+# Optional listeners (set by the GUI). Called on a short-lived worker
+# thread so a slow or faulty listener never blocks recognition.
+on_command = None    # callable(name: str)
+on_unmatched = None  # callable(text: str)
+
+# True while this app has put the slideshow on a black screen.
+black_screen_active = False
+
+
+def _call_hook(hook, argument):
+    try:
+        hook(argument)
+    except Exception as error:
+        print(f"[HOOK] Listener failed: {error}")
+
+
+def _fire_hook(hook, argument):
+    if hook is None:
+        return
+
+    threading.Thread(
+        target=_call_hook, args=(hook, argument), daemon=True
+    ).start()
+
+
+def _run_steps(steps):
+    for kind, value in steps:
+        if kind == "press":
+            pyautogui.press(value)
+        elif kind == "type":
+            pyautogui.typewrite(value, interval=0.05)
+
+
 def execute_command(text):
-    global last_command_time
+    global last_command_time, black_screen_active
 
     text = text.lower().strip()
 
     if not text or not recognition_enabled.is_set():
+        return
+
+    match = match_command(text)
+
+    if match is None:
+        _fire_hook(on_unmatched, text)
         return
 
     if not is_powerpoint_foreground():
@@ -472,16 +685,20 @@ def execute_command(text):
     if now - last_command_time < COMMAND_COOLDOWN:
         return
 
-    match = match_command(text)
+    command, steps = match
 
-    if match is None:
+    # "b" toggles the black screen, so only send it when it matters.
+    if command == CMD_RESUME and not black_screen_active:
         return
 
-    command, key = match
+    if command == CMD_BLACK and black_screen_active:
+        return
 
     print(f"[COMMAND] {command}")
-    pyautogui.press(key)
+    _run_steps(steps)
     last_command_time = now
+    black_screen_active = command == CMD_BLACK
+    _fire_hook(on_command, command)
 
 
 # ============================================================
