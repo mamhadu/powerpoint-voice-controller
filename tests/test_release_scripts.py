@@ -50,3 +50,44 @@ def test_render_contains_sections_and_link():
     assert "## New features" in notes and "## Bug fixes" in notes
     assert "  - details here" in notes and "#minor" not in notes
     assert "compare/v0.0.1...v0.0.2" in notes
+
+
+def test_hard_wrapped_bullets_are_joined():
+    body = (
+        "- Settings tab (auto start, start minimized, minimize to tray, sound,\n"
+        "  flash, update check, theme) saved on every change\n"
+        "- Remember the last microphone; on launch auto-start and\n"
+        "  keep waiting for it\n"
+        "- Short bullet\n"
+        "\n"
+        "Co-Authored-By: someone <x@example.com>\n"
+    )
+    _, _, detail = rn.parse_commit("a" * 40, "feat: gui", body)
+    assert detail == [
+        "Settings tab (auto start, start minimized, minimize to tray, sound, "
+        "flash, update check, theme) saved on every change",
+        "Remember the last microphone; on launch auto-start and keep waiting for it",
+        "Short bullet",
+    ]
+
+
+def test_wrapped_paragraph_and_blank_line_separation():
+    body = "First paragraph that is\nwrapped over two lines.\n\nSecond paragraph.\n- A bullet\n"
+    _, _, detail = rn.parse_commit("b" * 40, "fix: thing", body)
+    assert detail == [
+        "First paragraph that is wrapped over two lines.",
+        "Second paragraph.",
+        "A bullet",
+    ]
+
+
+def test_release_workflow_uses_an_allowlist_of_app_paths():
+    workflow = (
+        Path(__file__).resolve().parent.parent / ".github" / "workflows" / "release.yml"
+    ).read_text(encoding="utf-8")
+
+    assert "paths-ignore" not in workflow
+    for required in ('"src/**"', '"assets/**"', '"requirements.txt"', '"scripts/build.ps1"'):
+        assert required in workflow
+    for not_app in ("docs/**", "tests/**", "**/*.md"):
+        assert not_app not in workflow.split("permissions:")[0].split("paths:")[1]
