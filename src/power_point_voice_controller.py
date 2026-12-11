@@ -1,0 +1,659 @@
+
+import sys
+import json
+import queue
+import re
+import time
+import threading
+from difflib import SequenceMatcher
+from pathlib import Path
+
+import sounddevice as sd
+import pyautogui
+import win32gui
+from pynput import keyboard
+from vosk import Model, KaldiRecognizer
+
+
+# ============================================================
+# CONFIGURATION
+# ============================================================
+
+APP_NAME = "PowerPoint Voice Controller"
+MODEL_NAME = "vosk-model-small-en-us-0.15"
+
+PREFERRED_SAMPLE_RATE = 16000
+DEVICE_CHECK_INTERVAL = 2.0
+RECONNECT_DELAY = 2.0
+COMMAND_COOLDOWN = 1.0
+AUDIO_QUEUE_MAX_SIZE = 50
+
+# WDM-KS caused device connection errors on the previous setup.
+EXCLUDED_HOST_APIS = ("WDM-KS",)
+
+if getattr(sys, "frozen", False):
+    APP_DIR = Path(sys._MEIPASS)
+else:
+    # Running from source: this file lives in <repo>/src/
+    APP_DIR = Path(__file__).resolve().parent.parent
+
+MODEL_PATH = APP_DIR / "models" / MODEL_NAME
+
+audio_queue = queue.Queue(maxsize=AUDIO_QUEUE_MAX_SIZE)
+
+recognition_enabled = threading.Event()
+recognition_enabled.set()
+
+device_selection_requested = threading.Event()
+stop_event = threading.Event()
+
+last_command_time = 0.0
+
+# Recording device state, shown by the GUI indicator:
+#   none      - no device available
+#   not_ready - device found but its stream is not open yet
+#   ready     - stream open and listening
+AUDIO_NONE = "none"
+AUDIO_NOT_READY = "not_ready"
+AUDIO_READY = "ready"
+
+audio_state = AUDIO_NONE
+
+
+def set_audio_state(state):
+    global audio_state
+    audio_state = state
+
+
+# ============================================================
+# VOSK MODEL
+# ============================================================
+
+def load_model():
+    model_file = MODEL_PATH / "am" / "final.mdl"
+
+    print(f"Application directory: {APP_DIR}")
+    print(f"Model directory: {MODEL_PATH}")
+    print("Loading Vosk model...")
+
+    if not model_file.exists():
+        raise FileNotFoundError(
+            f"Vosk model not found: {model_file}"
+        )
+
+    model = Model(str(MODEL_PATH))
+
+    print("Vosk model loaded successfully.")
+    return model
+
+
+# ============================================================
+# DEVICE CLASSIFICATION
+# ============================================================
+
+def is_bluetooth_device(name):
+    name = name.lower()
+
+    markers = (
+        "hands-free",
+        "handsfree",
+        "bthhfenum",
+        "bluetooth",
+        "ag audio",
+    )
+
+    return any(marker in name for marker in markers)
+
+
+def get_hostapis():
+    return sd.query_hostapis()
+
+
+def get_all_input_devices():
+    """
+    Enumerate recording devices.
+
+    WDM-KS is excluded because it previously returned
+    device-not-connected errors. WASAPI is preferred.
+    """
+
+    devices = sd.query_devices()
+    hostapis = get_hostapis()
+
+    result = []
+
+    for index, device in enumerate(devices):
+        if device["max_input_channels"] < 1:
+            continue
+
+        hostapi_name = hostapis[device["hostapi"]]["name"]
+
+        if any(
+            excluded in hostapi_name.upper()
+            for excluded in EXCLUDED_HOST_APIS
+        ):
+            continue
+
+        result.append({
+            "index": index,
+            "name": device["name"],
+            "hostapi": hostapi_name,
+            "samplerate": float(device["default_samplerate"]),
+            "channels": int(device["max_input_channels"]),
+        })
+
+    # If all available endpoints were WDM-KS, allow them as a
+    # last resort rather than reporting no devices.
+    if not result:
+        for index, device in enumerate(devices):
+            if device["max_input_channels"] < 1:
+                continue
+
+            hostapi_name = hostapis[device["hostapi"]]["name"]
+
+            result.append({
+                "index": index,
+                "name": device["name"],
+                "hostapi": hostapi_name,
+                "samplerate": float(device["default_samplerate"]),
+                "channels": int(device["max_input_channels"]),
+            })
+
+    return result
+
+
+# ============================================================
+# WINDOWS DEFAULT INPUT
+# ============================================================
+
+def get_default_input_device():
+    """
+    Get the Windows WASAPI default recording device.
+
+    If WASAPI is unavailable, use PortAudio's default input.
+    """
+
+    devices = sd.query_devices()
+    hostapis = get_hostapis()
+
+    for hostapi in hostapis:
+        if "WASAPI" not in hostapi["name"].upper():
+            continue
+
+        index = hostapi["default_input_device"]
+
+        if index is None or index < 0 or index >= len(devices):
+            break
+
+        device = devices[index]
+
+        if device["max_input_channels"] < 1:
+            break
+
+        return {
+            "index": index,
+            "name": device["name"],
+            "hostapi": hostapi["name"],
+            "samplerate": float(device["default_samplerate"]),
+            "channels": int(device["max_input_channels"]),
+        }
+
+    # Fallback if no WASAPI default endpoint is available.
+    default_index = sd.default.device[0]
+
+    if default_index is not None and default_index >= 0:
+        index = int(default_index)
+
+        if index < len(devices):
+            device = devices[index]
+            hostapi_name = hostapis[device["hostapi"]]["name"]
+
+            if device["max_input_channels"] > 0:
+                return {
+                    "index": index,
+                    "name": device["name"],
+                    "hostapi": hostapi_name,
+                    "samplerate": float(device["default_samplerate"]),
+                    "channels": int(device["max_input_channels"]),
+                }
+
+    return None
+
+
+def same_device(first, second):
+    """
+    Compare physical endpoint identity, not its temporary index.
+    """
+
+    if first is None or second is None:
+        return False
+
+    return (
+        first["name"].strip().lower()
+        == second["name"].strip().lower()
+        and first["hostapi"].strip().lower()
+        == second["hostapi"].strip().lower()
+    )
+
+
+def refresh_device(selected):
+    """
+    Resolve a selected endpoint again because PortAudio device
+    indexes can change after Bluetooth connections/disconnections.
+    """
+
+    for device in get_all_input_devices():
+        if same_device(selected, device):
+            return device
+
+    return None
+
+
+# ============================================================
+# DEVICE SELECTION HOOK
+# ============================================================
+
+# The GUI sets this to a callable returning a device dict (or None
+# when stopped). It is called whenever a device is needed.
+device_chooser = None
+
+
+def select_input_device():
+    if device_chooser is None:
+        return None
+
+    return device_chooser()
+
+
+# ============================================================
+# AUDIO STREAM
+# ============================================================
+
+def clear_audio_queue():
+    while True:
+        try:
+            audio_queue.get_nowait()
+        except queue.Empty:
+            break
+
+
+def audio_callback(indata, frames, callback_time, status):
+    if status:
+        print(f"[AUDIO WARNING] {status}")
+
+    try:
+        audio_queue.put_nowait(bytes(indata))
+    except queue.Full:
+        try:
+            audio_queue.get_nowait()
+        except queue.Empty:
+            pass
+
+        try:
+            audio_queue.put_nowait(bytes(indata))
+        except queue.Full:
+            pass
+
+
+def get_supported_sample_rate(device):
+    rates = [
+        PREFERRED_SAMPLE_RATE,
+        int(device["samplerate"]),
+    ]
+
+    checked = set()
+
+    for rate in rates:
+        if rate in checked:
+            continue
+
+        checked.add(rate)
+
+        extra_settings = None
+
+        if "WASAPI" in device["hostapi"].upper():
+            extra_settings = sd.WasapiSettings(exclusive=False)
+
+        try:
+            sd.check_input_settings(
+                device=device["index"],
+                channels=1,
+                dtype="int16",
+                samplerate=rate,
+                extra_settings=extra_settings,
+            )
+
+            return rate
+
+        except Exception:
+            continue
+
+    raise RuntimeError(
+        f"No supported mono sample rate for {device['name']}"
+    )
+
+
+def create_audio_stream(device, sample_rate):
+    extra_settings = None
+
+    if "WASAPI" in device["hostapi"].upper():
+        extra_settings = sd.WasapiSettings(exclusive=False)
+
+    return sd.RawInputStream(
+        device=device["index"],
+        samplerate=sample_rate,
+        blocksize=8000,
+        dtype="int16",
+        channels=1,
+        callback=audio_callback,
+        extra_settings=extra_settings,
+    )
+
+
+# ============================================================
+# POWERPOINT COMMAND HANDLING
+# ============================================================
+
+def is_powerpoint_foreground():
+    try:
+        hwnd = win32gui.GetForegroundWindow()
+
+        if not hwnd:
+            return False
+
+        title = win32gui.GetWindowText(hwnd)
+
+        return "powerpoint" in title.lower()
+
+    except Exception:
+        return False
+
+
+# ============================================================
+# TOLERANT COMMAND MATCHING
+# ============================================================
+
+# (phrase, command name, key). Phrases are matched after filler
+# words are removed, so "go to the beginning" == "go to beginning".
+COMMANDS = (
+    ("next slide", "Next slide", "right"),
+    ("previous slide", "Previous slide", "left"),
+    ("go to beginning", "Go to beginning", "home"),
+    ("end presentation", "End presentation", "esc"),
+    ("stop presentation", "End presentation", "esc"),
+)
+
+# Words ignored when matching (politeness / articles).
+FILLER_WORDS = {
+    "the", "a", "please", "now", "ok", "okay", "thanks", "thank",
+    "you", "uh", "um", "and",
+}
+
+# Known Vosk mis-recognitions, per expected word.
+WORD_ALIASES = {
+    "slide": {"life", "flight", "night", "light", "slides", "slight", "side", "sled", "slice", "sly"},
+    "next": {"nest", "nex"},
+    "previous": {"previews", "preview", "pervious"},
+    "beginning": {"beginnings", "beginning's", "begining"},
+    "presentation": {"presentations", "presentation's"},
+}
+
+# Fuzzy (similarity) matching is only allowed for longer words;
+# short words must match exactly or via an alias.
+FUZZY_MIN_LENGTH = 6
+FUZZY_MIN_RATIO = 0.80
+
+# Extra words (beyond the command itself) tolerated in one utterance,
+# so ordinary sentences that merely contain a command are ignored.
+MAX_EXTRA_WORDS = 1
+
+
+def tokenize(text):
+    words = re.findall(r"[a-z']+", text.lower())
+    return [word for word in words if word not in FILLER_WORDS]
+
+
+def word_matches(heard, expected):
+    if heard == expected:
+        return True
+
+    if heard in WORD_ALIASES.get(expected, ()):
+        return True
+
+    if len(expected) >= FUZZY_MIN_LENGTH:
+        ratio = SequenceMatcher(None, heard, expected).ratio()
+        return ratio >= FUZZY_MIN_RATIO
+
+    return False
+
+
+def match_command(text):
+    """
+    Return (command_name, key) for the utterance, or None.
+
+    Every word of the command phrase must be matched in order and
+    contiguously, allowing known recognition variants, and the
+    utterance may contain at most MAX_EXTRA_WORDS other words.
+    """
+
+    heard = tokenize(text)
+
+    for phrase, command, key in COMMANDS:
+        expected = phrase.split()
+        size = len(expected)
+
+        if not size <= len(heard) <= size + MAX_EXTRA_WORDS:
+            continue
+
+        for start in range(len(heard) - size + 1):
+            window = heard[start:start + size]
+
+            if all(
+                word_matches(h, e) for h, e in zip(window, expected)
+            ):
+                return command, key
+
+    return None
+
+
+def execute_command(text):
+    global last_command_time
+
+    text = text.lower().strip()
+
+    if not text or not recognition_enabled.is_set():
+        return
+
+    if not is_powerpoint_foreground():
+        return
+
+    now = time.monotonic()
+
+    if now - last_command_time < COMMAND_COOLDOWN:
+        return
+
+    match = match_command(text)
+
+    if match is None:
+        return
+
+    command, key = match
+
+    print(f"[COMMAND] {command}")
+    pyautogui.press(key)
+    last_command_time = now
+
+
+# ============================================================
+# KEYBOARD SHORTCUTS
+# ============================================================
+
+def on_key_press(key):
+    if key == keyboard.Key.f8:
+        if recognition_enabled.is_set():
+            recognition_enabled.clear()
+            print("[VOICE] Recognition DISABLED")
+        else:
+            recognition_enabled.set()
+            print("[VOICE] Recognition ENABLED")
+
+
+
+def start_hotkey_listener():
+    listener = keyboard.Listener(on_press=on_key_press)
+    listener.daemon = True
+    listener.start()
+    return listener
+
+
+# ============================================================
+# SPEECH RECOGNITION
+# ============================================================
+
+def process_audio_queue(recognizer):
+    try:
+        data = audio_queue.get(timeout=0.25)
+    except queue.Empty:
+        return
+
+    if recognizer.AcceptWaveform(data):
+        result = json.loads(recognizer.Result())
+        recognized_text = result.get("text", "").strip()
+
+        if recognized_text:
+            print(f"[RECOGNIZED] {recognized_text}")
+            execute_command(recognized_text)
+
+
+# ============================================================
+# RECORDING LOOP
+# ============================================================
+
+def run_device(device, model):
+    print()
+    print("[AUDIO] Preparing selected recording device...")
+    print(f"        Name:     {device['name']}")
+    print(f"        Host API: {device['hostapi']}")
+    print(f"        Index:    {device['index']}")
+
+    if is_bluetooth_device(device["name"]):
+        print("[BLUETOOTH] Bluetooth headset microphone selected.")
+        print(
+            "[BLUETOOTH] Opening its capture endpoint. "
+            "Windows may activate Hands-Free mode."
+        )
+    else:
+        print("[AUDIO] Using the selected microphone directly.")
+
+    set_audio_state(AUDIO_NOT_READY)
+
+    try:
+        sample_rate = get_supported_sample_rate(device)
+    except Exception as exc:
+        set_audio_state(AUDIO_NOT_READY)
+        print(f"[AUDIO ERROR] {exc}")
+        return "error"
+
+    print(f"[AUDIO] Sample rate: {sample_rate} Hz")
+
+    recognizer = KaldiRecognizer(model, sample_rate)
+
+    clear_audio_queue()
+
+    print("[AUDIO] Opening recording stream...")
+
+    try:
+        with create_audio_stream(device, sample_rate):
+            set_audio_state(AUDIO_READY)
+            print("[AUDIO] Recording started successfully.")
+            print("[VOICE] Waiting for commands...")
+            print("[HOTKEY] F8 = Toggle voice recognition")
+
+            last_check = time.monotonic()
+
+            while not stop_event.is_set():
+
+                if device_selection_requested.is_set():
+                    device_selection_requested.clear()
+                    print("[DEVICE] Reopening device selector...")
+                    return "select_device"
+
+                process_audio_queue(recognizer)
+
+                now = time.monotonic()
+
+                if now - last_check >= DEVICE_CHECK_INTERVAL:
+                    last_check = now
+
+                    current_device = refresh_device(device)
+
+                    if current_device is None:
+                        set_audio_state(AUDIO_NONE)
+                        print("[AUDIO] Selected device is no longer available.")
+                        return "device_lost"
+
+                    if current_device["index"] != device["index"]:
+                        print("[AUDIO] Device index changed.")
+                        return "device_changed"
+
+        return "stopped"
+
+    except Exception as exc:
+        set_audio_state(AUDIO_NOT_READY)
+        print(f"[AUDIO ERROR] {exc}")
+        return "error"
+
+
+# ============================================================
+# MAIN AUDIO CONTROL LOOP
+# ============================================================
+
+def run_audio_recognition(model, selected_device):
+
+    while not stop_event.is_set():
+
+        if selected_device is None:
+            selected_device = select_input_device()
+
+            if selected_device is None:
+                break
+
+        result = run_device(selected_device, model)
+
+        if result == "stopped":
+            break
+
+        if result == "select_device":
+            selected_device = select_input_device()
+            continue
+
+        if result in ("device_lost", "error"):
+            # Keep waiting for the chosen device to become ready
+            # instead of switching to another one.
+            if result == "device_lost":
+                set_audio_state(AUDIO_NONE)
+
+            print(
+                f"[AUDIO] Waiting for the device to become ready "
+                f"(retry in {RECONNECT_DELAY:.0f}s)..."
+            )
+
+            if stop_event.wait(RECONNECT_DELAY):
+                break
+
+            selected_device = select_input_device()
+            continue
+
+        if result == "device_changed":
+            refreshed = refresh_device(selected_device)
+
+            if refreshed:
+                selected_device = refreshed
+                continue
+
+            selected_device = None
+            continue
+
+        time.sleep(RECONNECT_DELAY)
+
+    return

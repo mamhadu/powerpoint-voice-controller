@@ -1,0 +1,42 @@
+# ============================================================================
+# PowerPoint Voice Controller - runtime and build dependencies
+# ============================================================================
+#
+# HOW TO BUILD (Windows, 64-bit Python 3.10+; 3.13 is used for releases)
+#
+#   1. py -m venv .venv
+#      .\.venv\Scripts\Activate.ps1
+#   2. pip install -r requirements.txt          (this file)
+#   3. .\scripts\download_model.ps1             (speech model, see below)
+#   4. .\scripts\build_exe.bat                  (creates dist\PowerPointVoiceController.exe)
+#
+# Run from source instead of building:  python src\power_point_voice_gui.py
+#
+# NOT INSTALLABLE WITH PIP
+#
+#   * Vosk speech model "vosk-model-small-en-us-0.15" (the voice package).
+#     scripts\download_model.ps1 downloads it into models\ - or get it from
+#     https://alphacephei.com/vosk/models and extract it so that
+#     models\vosk-model-small-en-us-0.15\am\final.mdl exists.
+#   * Tcl/Tk (for the Tkinter GUI) ships with the python.org installer; keep
+#     the "tcl/tk and IDLE" option ticked when installing Python.
+#
+# ============================================================================
+
+# Speech recognition (offline)
+vosk==0.3.45
+
+# Microphone capture (bundles PortAudio)
+sounddevice==0.5.6
+
+# Sends the slide-control key presses
+PyAutoGUI==0.9.54
+
+# Foreground-window detection and COM initialisation (win32gui, pythoncom)
+pywin32==312
+
+# F8 pause/resume hotkey
+pynput==1.8.2
+
+# Packages the app into a single .exe
+pyinstaller==6.22.3

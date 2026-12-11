@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# PyInstaller output (build with scripts/build_exe.bat)
+build/
+dist/
+*.spec
+
+# Vosk speech models are large: download with scripts/download_model.ps1
+models/*
+!models/README.md
+*.zip
+
+# Logs and local backups
+*.log
+*.bak
+voice_controller_log.txt
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local secrets (never commit)
+.env
+.env.*

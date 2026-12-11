@@ -1,0 +1,92 @@
+# PowerPoint Voice Controller
+
+Control a PowerPoint slideshow with your voice on Windows. Speech recognition
+runs **offline** using [Vosk](https://alphacephei.com/vosk/), so nothing you
+say leaves your computer.
+
+## Features
+
+- Desktop GUI with a **Control** tab and a **Live Capture** tab (a live log of
+  what is heard and which commands run, with save/clear).
+- Recording-device status light: grey = no device, red = not ready,
+  green = listening. The app keeps waiting for the chosen device, which suits
+  Bluetooth headsets that take a moment to switch to microphone mode.
+- Tolerant phrase matching: recognition slips such as "next life" or
+  "go to beginnings" still work, while ordinary sentences that merely contain
+  a command are ignored.
+- Commands only run while a PowerPoint window is in the foreground.
+- F8 pauses and resumes voice control.
+
+## Voice commands
+
+| Say | Action |
+|---|---|
+| "next slide" (please) | Next slide |
+| "previous slide" (please) | Previous slide |
+| "go to the beginning" | First slide |
+| "end presentation" / "stop presentation" | Exit the slideshow |
+
+## Quick start (from source)
+
+Requires Windows and 64-bit Python 3.10+.
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+.\scripts\download_model.ps1
+python src\power_point_voice_gui.py
+```
+
+## Download
+
+Ready-made executables are published on the
+[Releases page](../../releases). Each release has generated release notes
+describing every change and new feature.
+
+## Build a standalone executable
+
+```powershell
+.\scripts\build_exe.bat
+```
+
+The result is `dist\PowerPointVoiceController.exe` with the speech model
+bundled. All dependencies and build steps are listed in
+[requirements.txt](requirements.txt) and [docs/BUILDING.md](docs/BUILDING.md).
+
+## Project layout
+
+```
+src/        Application code (GUI and recognition engine)
+tests/      Unit tests (pytest)
+scripts/    Build and model-download helpers
+docs/       Additional documentation
+models/     Vosk models (downloaded, not tracked in git)
+```
+
+## Development and releases
+
+```powershell
+pip install -r requirements-dev.txt
+pytest
+```
+
+Every push to `main` is built on GitHub Actions and published as a new
+release (`0.0.1`, `0.0.2`, ...) with release notes generated from the commit
+messages. See [CONTRIBUTING.md](CONTRIBUTING.md) for the commit convention
+and versioning rules.
+
+New recognition variants are added to `WORD_ALIASES` in
+`src/power_point_voice_controller.py`; add a matching test case in
+`tests/test_matching.py`.
+
+## Troubleshooting
+
+- **Light stays red:** the device is found but its audio stream will not
+  open yet. Bluetooth headsets can take a while; save the log from the Live
+  Capture tab if it never turns green.
+- **Commands ignored:** make sure the PowerPoint slideshow window is active.
+
+## License
+
+[MIT](LICENSE) - Copyright (c) 2026 Bruno Anjos
