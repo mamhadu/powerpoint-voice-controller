@@ -38,5 +38,11 @@ pywin32==312
 # F8 pause/resume hotkey
 pynput==1.8.2
 
+# System tray icon
+pystray==0.19.5
+
+# Image support for the tray icon (needed by pystray and scripts/make_icon.py)
+Pillow==13.0.0
+
 # Packages the app into a single .exe
 pyinstaller==6.22.3
