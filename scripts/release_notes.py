@@ -29,6 +29,7 @@ TYPES = {
     "style": "other",
 }
 SUBJECT = re.compile(r"^(\w+)(?:\([^)]*\))?(!)?:\s*(.+)$")
+BULLET_MARKERS = ("- ", "* ", "\u2022 ")
 NOISE = re.compile(r"^(co-authored-by:|signed-off-by:)", re.IGNORECASE)
 
 
@@ -45,13 +46,31 @@ def parse_commit(sha, subject, body):
         text += " **(breaking change)**"
 
     detail = []
-    for line in body.splitlines():
-        line = line.strip()
-        if not line or NOISE.match(line):
+    start_new = True  # first line, or the line after a blank/noise line
+
+    for raw in body.splitlines():
+        raw = raw.strip()
+
+        if not raw or NOISE.match(raw):
+            start_new = True
             continue
-        line = re.sub(r"\s*#(major|minor)\b", "", line, flags=re.IGNORECASE)
-        if line:
-            detail.append(line.lstrip("-* ").strip())
+
+        line = re.sub(r"\s*#(major|minor)\b", "", raw, flags=re.IGNORECASE)
+        line = line.strip()
+        if not line:
+            continue
+
+        is_bullet = raw.startswith(BULLET_MARKERS)
+        line = line.lstrip("-*\u2022 ").strip() if is_bullet else line
+
+        # Commit bodies are hard-wrapped: a line that is not a bullet and
+        # does not follow a blank line continues the previous item.
+        if detail and not is_bullet and not start_new:
+            detail[-1] += " " + line
+        else:
+            detail.append(line)
+
+        start_new = False
 
     return section, f"{text} (`{sha[:7]}`)", detail
 

@@ -1,20 +1,23 @@
 name: Release
 
-# Every push to main (that changes more than docs) builds the executable and
-# publishes it as a new GitHub release. The version is bumped automatically
-# (see scripts/next_version.py) and the release notes are generated from the
-# commit messages since the previous release (scripts/release_notes.py).
+# A push to main builds the executable and publishes a new GitHub release, but
+# ONLY when it touches something that ends up in the app (the paths below).
+# Docs, tests, CI configuration, release tooling and the like never trigger a
+# release. The version is bumped automatically (scripts/next_version.py) and
+# the release notes are generated from the commit messages since the previous
+# release (scripts/release_notes.py). A release can also be started by hand
+# from the Actions tab (workflow_dispatch).
 
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - "LICENSE"
-      - ".gitignore"
-      - ".gitattributes"
-      - ".editorconfig"
+    paths:
+      - "src/**"                        # application code
+      - "assets/**"                     # icon and bundled images
+      - "requirements.txt"              # runtime dependencies (pinned)
+      - "scripts/build.ps1"             # how the exe is built
+      - "scripts/download_model.ps1"    # how the speech model is fetched
+      - "THIRD_PARTY_NOTICES.md"        # bundled inside the exe
   workflow_dispatch:
 
 permissions:

@@ -12,8 +12,12 @@ pytest
 
 ## Commit messages and releases
 
-Every push to `main` that changes more than documentation is built and
-published automatically as a new GitHub release with the executable attached.
+A push to `main` is built and published automatically as a new GitHub release
+(with the executable attached) **only if it changes something that ends up in
+the app**: `src/`, `assets/`, `requirements.txt`, `scripts/build.ps1`,
+`scripts/download_model.ps1` or `THIRD_PARTY_NOTICES.md`. Changes to docs,
+tests, CI configuration or release tooling do not create a release. A release
+can also be started by hand from the Actions tab ("Release" -> "Run workflow").
 **The release notes are written from your commit messages**, so make them
 descriptive.
 
