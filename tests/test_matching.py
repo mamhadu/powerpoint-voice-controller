@@ -24,6 +24,12 @@ from power_point_voice_controller import match_command  # noqa: E402
         ("go to beginnings", "Go to beginning"),
         ("end presentation", "End presentation"),
         ("stop presentation", "End presentation"),
+        ("first slide", "First slide"),
+        ("the last slide", "Last slide"),
+        ("black screen", "Black screen"),
+        ("blank screen", "Black screen"),
+        ("resume", "Resume"),
+        ("start presentation", "Start presentation"),
     ],
 )
 def test_commands_are_recognised(text, expected):
@@ -45,6 +51,13 @@ def test_commands_are_recognised(text, expected):
         "that's life",
         "i like the next idea",
         "let's go to the next slide in a minute",
+        "start",
+        "black",
+        "screen",
+        "the black cat",
+        "i will resume the work later",
+        "last",
+        "first",
     ],
 )
 def test_unrelated_speech_is_ignored(text):

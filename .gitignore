@@ -33,3 +33,6 @@ desktop.ini
 # Local secrets (never commit)
 .env
 .env.*
+
+# Claude Code worktrees
+.claude/

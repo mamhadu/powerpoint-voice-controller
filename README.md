@@ -16,6 +16,14 @@ say leaves your computer.
   a command are ignored.
 - Commands only run while a PowerPoint window is in the foreground.
 - F8 pauses and resumes voice control.
+- Remembers your microphone and reconnects to it on launch; if it is not
+  connected yet the app waits for it instead of switching to another device.
+- System tray icon (status colour, pause/resume, start/stop, quit) so the app
+  can run out of sight during a presentation.
+- Confirmation sound and a small on-screen flash when a command runs.
+- Live microphone level meter to check your input sensitivity.
+- "Unrecognised" tab: turn a mis-heard phrase into an alias with one click.
+- Light, dark or system theme, and an optional update check.
 
 ## Voice commands
 
@@ -24,7 +32,44 @@ say leaves your computer.
 | "next slide" (please) | Next slide |
 | "previous slide" (please) | Previous slide |
 | "go to the beginning" | First slide |
+| "first slide" / "last slide" | Jump to the first / last slide |
+| "go to slide five" / "slide twenty one" / "slide 7" (1 to 999) | Jump to that slide number |
+| "black screen" | Black out the screen |
+| "resume" | Leave the black screen (only after "black screen") |
+| "start presentation" | Start the slideshow (F5) |
 | "end presentation" / "stop presentation" | Exit the slideshow |
+
+## Settings
+
+Settings and aliases are stored per user in
+`%APPDATA%\PowerPointVoiceController` (`settings.json` and
+`user_aliases.json`). Everything below is on the **Settings** tab and is saved
+as soon as you change it.
+
+| Option | What it does |
+|---|---|
+| Start listening on launch | Starts capture automatically with the last microphone (default on) |
+| Start minimized | Hides the window to the tray at launch |
+| Minimize to tray on close | The close button hides the window; use the tray menu to quit. Off = close quits |
+| Confirmation sound | Short beep when a command runs |
+| On-screen flash | Briefly shows the command name at the top right. It never takes focus from PowerPoint |
+| Theme | System (follows Windows), light or dark |
+| Check for updates | Looks for a newer release once at startup and shows a banner; "Check for updates now" does it on demand |
+
+**Microphone:** the chosen device (name and host API) is remembered, including
+"Windows default". If it is unplugged at launch the list shows
+"<name> (not connected)", the status light stays grey/red and listening begins
+as soon as it returns.
+
+**Aliases:** phrases that were heard but not understood appear on the
+**Unrecognised** tab (newest first, with a count). Select one, pick the command
+it should trigger and press **Add alias**. Saved aliases are listed below and
+can be removed with **Remove**.
+
+**Tray:** the tray icon carries a coloured dot (grey = no device, red = not
+ready, green = listening) and a tooltip with the state. Its menu offers
+Show/Hide window, Pause/Resume voice (same as F8), Start/Stop listening and
+Quit. F8 keeps working while the window is hidden.
 
 ## Quick start (from source)
 
@@ -44,6 +89,19 @@ Ready-made executables are published on the
 [Releases page](../../releases). Each release has generated release notes
 describing every change and new feature.
 
+## Windows security notice
+
+> **Windows may warn that this app is from an unknown publisher.**
+> The executables published here are not yet digitally signed (code signing
+> requires a paid certificate), so Windows SmartScreen can show "Windows
+> protected your PC" or "Unknown publisher" when you first run the file. This is
+> expected for unsigned software and does not by itself indicate a problem.
+>
+> To run the app anyway, choose **More info** and then **Run anyway**. To
+> confirm the download is authentic, compare its SHA-256 checksum with the
+> `.sha256` file attached to the same release, or build the app yourself from
+> source (see below). The complete source code is public for review.
+
 ## Build a standalone executable
 
 ```powershell
@@ -57,7 +115,7 @@ bundled. All dependencies and build steps are listed in
 ## Project layout
 
 ```
-src/        Application code (GUI and recognition engine)
+src/        Application code (GUI, tray, settings and recognition engine)
 tests/      Unit tests (pytest)
 scripts/    Build and model-download helpers
 docs/       Additional documentation
