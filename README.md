@@ -129,7 +129,8 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-Every push to `main` is built on GitHub Actions and published as a new
+A push to `main` that changes the app itself (source, assets, dependencies
+or build scripts) is built on GitHub Actions and published as a new
 release (`0.0.1`, `0.0.2`, ...) with release notes generated from the commit
 messages. See [CONTRIBUTING.md](CONTRIBUTING.md) for the commit convention
 and versioning rules.

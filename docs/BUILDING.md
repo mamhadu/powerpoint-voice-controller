@@ -48,7 +48,8 @@ bundles the `assets` folder (`--add-data`), so the tray icon can load
 
 ## Releases
 
-Pushing to `main` triggers `.github/workflows/release.yml`, which runs the
+Pushing to `main` triggers `.github/workflows/release.yml` when files that end up
+in the app change (see CONTRIBUTING.md for the list); it runs the
 tests, builds the exe on a Windows runner, bumps the version, and publishes a
 GitHub release with the exe, a SHA-256 checksum and generated release notes.
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for the versioning rules.
