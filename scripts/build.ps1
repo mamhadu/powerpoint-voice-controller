@@ -23,6 +23,9 @@ Write-Host "[1/4] Checking Python..."
 if ($LASTEXITCODE -ne 0) { throw "Python was not found." }
 
 Write-Host "[2/4] Checking the Vosk model..."
+foreach ($p in "assets\icon.ico", "assets\icon.png") {
+    if (-not (Test-Path $p)) { throw "Missing $p. Run python scripts\make_icon.py." }
+}
 foreach ($p in "$ModelDir\am\final.mdl", "$ModelDir\conf\model.conf", "$ModelDir\graph") {
     if (-not (Test-Path $p)) {
         throw "Missing $p. Run scripts\download_model.ps1 first."
@@ -44,18 +47,23 @@ Write-Host "[4/4] Building the executable..."
 & $py -m PyInstaller `
     --noconfirm --clean --onefile --windowed `
     --name $AppName `
+    --icon assets\icon.ico `
     --collect-all vosk `
     --collect-all sounddevice `
     --collect-all pynput `
     --collect-all pyautogui `
+    --collect-submodules pystray `
     --collect-all win32 `
     --hidden-import win32gui `
     --hidden-import win32timezone `
     --hidden-import pythoncom `
     --hidden-import sounddevice `
     --hidden-import tkinter `
+    --hidden-import pystray._win32 `
+    --hidden-import PIL.Image `
     --add-data "$ModelDir;models/$ModelName" `
     --add-data "THIRD_PARTY_NOTICES.md;." `
+    --add-data "assets;assets" `
     $Script
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed." }
 
