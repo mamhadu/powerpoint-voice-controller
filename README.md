@@ -90,3 +90,7 @@ New recognition variants are added to `WORD_ALIASES` in
 ## License
 
 [MIT](LICENSE) - Copyright (c) 2026 Bruno Anjos
+
+Third-party components (Vosk, its speech model and others) keep their own
+licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The same file
+is bundled in the executable and attached to every release.

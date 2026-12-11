@@ -55,6 +55,7 @@ Write-Host "[4/4] Building the executable..."
     --hidden-import sounddevice `
     --hidden-import tkinter `
     --add-data "$ModelDir;models/$ModelName" `
+    --add-data "THIRD_PARTY_NOTICES.md;." `
     $Script
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed." }
 

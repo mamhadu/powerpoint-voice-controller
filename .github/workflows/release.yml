@@ -86,6 +86,7 @@ jobs:
           gh release create "v${VERSION}" \
             "dist/PowerPointVoiceController-v${VERSION}.exe" \
             "dist/PowerPointVoiceController-v${VERSION}.exe.sha256" \
+            THIRD_PARTY_NOTICES.md \
             --title "v${VERSION}" \
             --notes-file release_notes.md \
             --target "$GITHUB_SHA"
