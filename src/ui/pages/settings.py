@@ -30,13 +30,14 @@ class SearchBox(ttk.Frame):
         self.on_change = on_change
         self.var = tk.StringVar()
         self.placeholder = True
+        # Icon on the left, like the Commands and Activity search boxes.
+        self.icon = icons.make_label(self, "search", size=14,
+                                     style="Secondary.TLabel")
+        self.icon.pack(side="left", padx=(0, ui_theme.px(self, 8)))
         self.entry = ttk.Entry(self, textvariable=self.var, width=36)
         self.entry.pack(side="left", fill="x", expand=True)
         self.clear = ui.IconButton(self, "cancel", command=self.reset,
                                    size=12)
-        self.icon = icons.make_label(self, "search", size=14,
-                                     style="Secondary.TLabel")
-        self.icon.pack(side="left", padx=(ui_theme.px(self, 8), 0))
         self._show_placeholder()
         self.entry.bind("<FocusIn>", self._focus_in)
         self.entry.bind("<FocusOut>", self._focus_out)
@@ -72,7 +73,7 @@ class SearchBox(ttk.Frame):
     def _changed(self):
         if self.query():
             if not self.clear.winfo_ismapped():
-                self.clear.pack(side="left", before=self.icon,
+                self.clear.pack(side="left", after=self.entry,
                                 padx=(ui_theme.px(self, 4), 0))
         else:
             self.clear.pack_forget()
@@ -121,7 +122,6 @@ class SettingsPage(ui.Page):
         self._build_slideshow()
         self._build_model()
         self._build_updates()
-        self._build_profile()
         self._build_about()
 
         self.footer = ttk.Label(
@@ -132,7 +132,6 @@ class SettingsPage(ui.Page):
         self._apply_filter("")
         self.subscribe("settings", self._on_settings)
         self.subscribe("update_check", self._on_update_check)
-        self.subscribe("profile", self._on_profile)
         self.subscribe("model", lambda _p: self._update_model())
 
     # ---------------- building blocks ----------------
@@ -295,30 +294,6 @@ class SettingsPage(ui.Page):
                                         command=self._check_updates)
         self.update_button.pack()
 
-    def _build_profile(self):
-        px = self.px
-        self._group("Profile")
-        _card, right, texts = self._row(
-            "profile", "profile", "Back up or move your setup",
-            "A profile file holds your settings, aliases and custom "
-            "commands.",
-            ("export", "import", "backup", "restore", "aliases", "commands",
-             "file", "another computer"))
-        self.include_device = tk.BooleanVar(value=False)
-        ttk.Checkbutton(texts, text="Include this computer's microphone",
-                        variable=self.include_device,
-                        style="Card.TCheckbutton").pack(anchor="w",
-                                                        pady=(px(8), 0))
-        self.profile_status = ttk.Label(texts, style="Card.Caption.TLabel",
-                                        wraplength=px(400), justify="left")
-        self._wrap_labels.add(self.profile_status)
-        ui.IconButton(right, "upload", text="Export...", surface="card",
-                      command=lambda: self.app.export_profile(
-                          bool(self.include_device.get()))).pack(fill="x")
-        ui.IconButton(right, "download", text="Import...", surface="card",
-                      command=self.app.import_profile).pack(
-            fill="x", pady=(px(8), 0))
-
     def _build_about(self):
         px = self.px
         self._group("About")
@@ -334,6 +309,13 @@ class SettingsPage(ui.Page):
         ttk.Button(links, text="License", style="Card.Toolbutton",
                    command=lambda: self._open(logic.LICENSE_URL)).pack(
             side="left", padx=(px(4), 0))
+        _card, right, _t = self._row(
+            "profile", "profile", "Profile: back up or move your setup",
+            "Export or import your settings, aliases and commands on the "
+            "Commands page.",
+            ("export", "import", "backup", "restore", "another computer"))
+        ttk.Button(right, text="Open Commands", style="Card.TButton",
+                   command=lambda: self.app.navigate("commands")).pack()
         _card, right, _t = self._row(
             "setup_again", "lightning", "Run setup again",
             "Walk through choosing a microphone and trying a command.",
@@ -360,7 +342,7 @@ class SettingsPage(ui.Page):
             if not shown:
                 continue
             header.pack(fill="x", padx=self.pad,
-                        pady=(0 if first else px(20), px(8)))
+                        pady=(0 if first else px(24), px(8)))
             first = False
             for k in keys:
                 if k in shown:
@@ -405,14 +387,6 @@ class SettingsPage(ui.Page):
         style = ("Card.Accent.TLabel" if result.get("info")
                  else "Card.Caption.TLabel")
         self._set_update_text(logic.update_message(result), style)
-
-    def _on_profile(self, result):
-        self.profile_status.configure(
-            text=result.get("message", ""),
-            style="Card.Caption.TLabel" if result.get("ok")
-            else "Card.Error.TLabel")
-        if not self.profile_status.winfo_ismapped():
-            self.profile_status.pack(anchor="w", pady=(self.px(4), 0))
 
     def _update_model(self):
         if self.app.model_missing:
