@@ -25,6 +25,7 @@ src/
     events.py                EventBus (pure)
     theme.py                 sv-ttk, Mica, fonts, ttk style names
     components.py            Page base class and reusable widgets
+    layout.py                wrap-length helpers (WrapGroup)
     shell.py                 window: sidebar + content area
     app.py                   App controller (non-visual)
     pages/
@@ -277,7 +278,7 @@ directly on a page) or `"card"` (inside `Card.body`).
 | Component | Signature | Notes |
 |---|---|---|
 | `Page` | `Page(parent, app)` | base class, see above |
-| `ScrollFrame` | `ScrollFrame(parent, surface="base")` | put children in `.body`; wheel scrolling; `scroll_to_top()` |
+| `ScrollFrame` | `ScrollFrame(parent, surface="base")` | put children in `.body`; wheel scrolling; `scroll_to_top()`; the scrollbar floats over the right page padding, so `.body` keeps its width when it appears |
 | `Card` | `Card(parent, padding=16, radius=None, surface="base", hover=False)` | rounded card; content goes in `.body` (a `CardBody.TFrame`); height follows the content |
 | `SectionHeader` | `SectionHeader(parent, text, action_text=None, command=None, surface="base")` | group heading; `set_text()` |
 | `ToggleRow` | `ToggleRow(parent, settings, attribute, title, description="", on_change=None, icon=None, surface="card")` | label + caption + switch; sets `settings.<attribute>` then calls `on_change(attribute, value)` (pass `app.set_setting`); `refresh()` re-reads the value |
@@ -285,11 +286,21 @@ directly on a page) or `"card"` (inside `Card.body`).
 | `PrimaryButton` | `PrimaryButton(parent, text, command=None, icon=None, hint=None, surface="card")` | big accent button with a hint ("F8"); `configure_button(text=, icon=, hint=, state=)`; `.button` is the ttk.Button |
 | `Badge` | `Badge(parent, count=0, surface="base")` | pill with a count, zero width at 0; `set(count)`, `set_background(color)` |
 | `StatusDot` | `StatusDot(parent, size=10, state="stopped", surface="base")` | `set_state(app_state)` |
-| `StatusRing` | `StatusRing(parent, size=168, state="stopped", surface="card")` | big circle with an icon per state and a pulsing halo while listening; `set_state()`, `start()` in `on_show`, `stop()` in `on_hide` |
+| `StatusRing` | `StatusRing(parent, size=168, state="stopped", surface="card")` | big circle with an icon per state, a pulsing halo while listening and a static amber halo while paused; `set_state()`, `start()` in `on_show`, `stop()` in `on_hide` |
 | `LevelBar` | `LevelBar(parent, height=10, surface="card", show_zone=True)` | dB-scaled level bar with the speech zone (`gui_logic` mapping); `set_level(level, ready)` |
 | `EmptyState` | `EmptyState(parent, icon, title, text="", surface="base")` | big icon + text for empty lists |
 | `InfoBar` | `InfoBar(parent, text="", actions=(), on_close=None, icon="info")` | caution bar with buttons `[(label, command)]` |
-| helpers | `rounded_rect(canvas, x1, y1, x2, y2, r, **opts)`, `surface_color(surface)`, `card_style(style, surface)`, `refresh_theme()` | |
+| helpers | `rounded_rect(canvas, x1, y1, x2, y2, r, **opts)`, `surface_color(surface)`, `card_style(style, surface)`, `refresh_theme()`, `set_overlay_scrollbar(scrollbar, first, last)` | |
+
+### Text that wraps to the window width (`ui.layout`)
+
+Never set a label's `wraplength` straight from a `<Configure>` event: the
+new wrap changes the height, which can change the width again, and Tk then
+re-lays out forever (the window freezes at some widths). Use
+`layout.WrapGroup(page.px, width=..., minimum=120)`: `add(label,
+reserved=0)` wraps at "width minus reserved", `update(width)` from the
+`<Configure>` handler re-wraps with hysteresis (`layout.next_wraplength`:
+narrows at once, widens only after 32 px more room).
 
 New reusable widgets: subclass `components.Themed`, call
 `self._register_theme()` in `__init__` and implement `on_theme_changed()`.
@@ -305,7 +316,7 @@ chevron_left chevron_down chevron_up more mic mic_off bluetooth headset
 volume mute refresh play pause stop next previous slide notes check
 completed warning error info help status_circle search add edit delete
 cancel map download upload save open_folder copy clear filter update
-keyboard text speech power theme notification window shield lightning
+keyboard text document speech power theme notification window shield lightning
 profile`.
 
 | Function | Returns |
