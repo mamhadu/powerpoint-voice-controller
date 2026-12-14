@@ -14,6 +14,7 @@ from tkinter import ttk
 import settings as settings_store
 from ui import components as ui
 from ui import icons
+from ui import layout
 from ui import settings_logic as logic
 from ui import theme as ui_theme
 
@@ -161,14 +162,17 @@ class SettingsPage(ui.Page):
 
     def _fit_wrap(self, card, labels, right):
         """Wrap LABELS to the room left of RIGHT whenever the card resizes
-        (the page must work from about 600 px of content width)."""
+        (the page must work from about 600 px of content width). Returns
+        the ui.layout.WrapGroup; add() more labels to it."""
+        wraps = layout.WrapGroup(self.px, minimum=180)
+        for label in labels:
+            wraps.add(label)
+
         def fit(event):
-            room = (event.width - self.px(36) - right.winfo_reqwidth()
-                    - self.px(16))
-            for label in labels:
-                label.configure(wraplength=max(self.px(180), room))
+            wraps.update(event.width - self.px(36) - right.winfo_reqwidth()
+                         - self.px(16))
         card.body.bind("<Configure>", fit, add="+")
-        return labels
+        return wraps
 
     def _row(self, key, icon, title, description="", keywords=()):
         """Card with icon + texts on the left; returns (card, right frame,
@@ -264,7 +268,7 @@ class SettingsPage(ui.Page):
             "Recognition runs on this computer; nothing is sent online.",
             ("download", "vosk", "recognition", "language", "install"))
         self.model_status = ttk.Label(texts, style="Card.Caption.TLabel")
-        self._wrap_labels.append(self.model_status)
+        self._wrap_labels.add(self.model_status)
         self.model_status.pack(anchor="w", pady=(self.px(4), 0))
         self.model_button = ui.IconButton(right, "download", surface="card",
                                           text="Download",
@@ -285,7 +289,7 @@ class SettingsPage(ui.Page):
         self.update_result = ttk.Label(texts, style="Card.Caption.TLabel",
                                        wraplength=self.px(400),
                                        justify="left")
-        self._wrap_labels.append(self.update_result)
+        self._wrap_labels.add(self.update_result)
         self.update_button = ttk.Button(right, text="Check now",
                                         style="Card.TButton",
                                         command=self._check_updates)
@@ -307,7 +311,7 @@ class SettingsPage(ui.Page):
                                                         pady=(px(8), 0))
         self.profile_status = ttk.Label(texts, style="Card.Caption.TLabel",
                                         wraplength=px(400), justify="left")
-        self._wrap_labels.append(self.profile_status)
+        self._wrap_labels.add(self.profile_status)
         ui.IconButton(right, "upload", text="Export...", surface="card",
                       command=lambda: self.app.export_profile(
                           bool(self.include_device.get()))).pack(fill="x")

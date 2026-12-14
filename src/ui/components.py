@@ -184,11 +184,27 @@ class Page(ttk.Frame, Themed):
 # Layout helpers
 # ------------------------------------------------------------
 
+def set_overlay_scrollbar(scrollbar, first, last):
+    """yscrollcommand helper: show SCROLLBAR (placed over the right edge of
+    its parent) only when the view does not cover everything."""
+    if float(first) <= 0.0 and float(last) >= 1.0:
+        if scrollbar.winfo_manager():
+            scrollbar.place_forget()
+    elif not scrollbar.winfo_manager():
+        scrollbar.place(relx=1.0, rely=0.0, relheight=1.0, anchor="ne")
+        scrollbar.lift()
+    scrollbar.set(first, last)
+
+
 class ScrollFrame(ttk.Frame, Themed):
     """Vertically scrolling container; put children into .body.
 
     The scrollbar only appears when the content is taller than the view.
-    The mouse wheel scrolls while the pointer is over the frame.
+    It floats over the right edge (inside the page padding) instead of
+    taking a grid column, so showing or hiding it never changes the width
+    of .body: otherwise text wrapped to that width could make the scrollbar
+    toggle forever. The mouse wheel scrolls while the pointer is over the
+    frame.
     """
 
     def __init__(self, parent, surface="base", **options):
@@ -212,11 +228,7 @@ class ScrollFrame(ttk.Frame, Themed):
         self._register_theme()
 
     def _on_scroll(self, first, last):
-        if float(first) <= 0.0 and float(last) >= 1.0:
-            self.scrollbar.grid_remove()
-        else:
-            self.scrollbar.grid(row=0, column=1, sticky="ns")
-        self.scrollbar.set(first, last)
+        set_overlay_scrollbar(self.scrollbar, first, last)
 
     def _on_body(self, _event=None):
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
