@@ -6,6 +6,7 @@ callables given by the GUI, which marshal them onto the Tk thread.
 import threading
 
 import gui_logic
+from ui import tokens
 
 
 def make_tray_image(base, color, size=64):
@@ -35,7 +36,7 @@ class TrayController:
         import pystray
 
         self._base = load_base_icon()
-        self._color = gui_logic.COLOR_GREY
+        self._color = tokens.STATUS_SOLID["idle"]
         self._thread = None
         cb, st = callbacks, state_getters
 
@@ -74,7 +75,10 @@ class TrayController:
         self._thread.start()
 
     def update(self, color, title):
-        """Refresh the dot colour and tooltip (cheap no-op when unchanged)."""
+        """Refresh the dot colour and tooltip (cheap no-op when unchanged).
+
+        COLOR: a tokens.STATUS_SOLID value (gui_logic.app_state_tray_color).
+        """
         try:
             if color != self._color:
                 self._color = color

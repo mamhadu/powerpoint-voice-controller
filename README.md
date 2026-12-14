@@ -7,9 +7,11 @@ on first run (see [Speech model](#speech-model-first-run-and-offline-use)).
 
 ## Features
 
-- Desktop GUI with a **Control** tab, a **Live Capture** tab (a live log of
-  what is heard and which commands run, with save/clear), a **Commands** tab,
-  an **Unrecognised** tab and a **Settings** tab.
+- Windows 11 style desktop GUI (Sun Valley theme, Fluent icons, Mica title
+  bar, light/dark) with a sidebar: **Home** (status, start/pause, microphone
+  and level, slideshow), **Commands**, **Activity** (one row per utterance:
+  what was heard and which command ran, with the engine log; a badge counts
+  phrases that were not understood) and **Settings**.
 - Slide readout while a slideshow runs ("Slide 7/24 · next: Pricing") and a
   collapsible, scrollable **speaker notes** panel, read directly from
   PowerPoint. The slide position also appears in the tray tooltip and in the
@@ -38,7 +40,7 @@ on first run (see [Speech model](#speech-model-first-run-and-offline-use)).
   can run out of sight during a presentation.
 - Confirmation sound and a small on-screen flash when a command runs.
 - Live microphone level meter to check your input sensitivity.
-- "Unrecognised" tab: turn a mis-heard phrase into an alias with one click.
+- Activity page: turn a mis-heard phrase into an alias with one click.
 - Light, dark or system theme, and an optional update check.
 
 ## Voice commands
@@ -67,15 +69,15 @@ editing window, while slideshow-only commands (black or white screen, end)
 do nothing. "start presentation" works while PowerPoint has a presentation
 open. Key presses are used only when the app cannot reach PowerPoint
 directly (for example a file opened in Protected View), and only when the
-PowerPoint process is the foreground application. The Live Capture log shows
-the route of every command in a `[CONTROL]` line.
+PowerPoint process is the foreground application. The engine log on the
+Activity page shows the route of every command in a `[CONTROL]` line.
 
-The **Live Capture** log marks commands that fired early, on a partial
-result, with "(early)".
+The **Activity** page marks commands that fired early, on a partial result,
+with "(early)".
 
 ## Custom commands
 
-On the **Commands** tab, **Add...** creates your own voice command:
+On the **Commands** page, **Add** creates your own voice command:
 
 - **Spoken phrase**: what you say, for example "save file" (filler words are
   ignored, numbers alone are not allowed). A phrase that equals a built-in
@@ -99,7 +101,7 @@ commands are listed below your own for reference.
 
 ## Import and export profiles
 
-On the **Settings** tab, **Export profile...** saves your settings, aliases
+On the **Settings** page, **Export profile...** saves your settings, aliases
 and custom commands to a `*.ppvc.json` file. The microphone is left out unless
 you tick **Include this computer's microphone**, since device names differ
 between computers.
@@ -120,7 +122,7 @@ afterwards; invalid entries are skipped rather than failing the whole import.
 
 Settings, aliases and custom commands are stored per user in
 `%APPDATA%\PowerPointVoiceController` (`settings.json`,
-`user_aliases.json` and `command_map.json`). Everything below is on the **Settings** tab and is saved
+`user_aliases.json` and `command_map.json`). Everything below is on the **Settings** page and is saved
 as soon as you change it.
 
 | Option | What it does |
@@ -140,12 +142,12 @@ as soon as you change it.
 as soon as it returns.
 
 **Aliases:** phrases that were heard but not understood appear on the
-**Unrecognised** tab (newest first, with a count). Select one, pick the command
-it should trigger and press **Add alias**. Saved aliases are listed below and
-can be removed with **Remove**.
+**Activity** page as "Not understood" (the sidebar badge counts new ones).
+Select one, pick the command it should trigger and press **Add alias**. Saved
+aliases are listed on the **Commands** page and can be removed there.
 
 **Tray:** the tray icon carries a coloured dot (grey = no device, red = not
-ready, green = listening) and a tooltip with the state and, during a
+ready, amber = paused, green = listening) and a tooltip with the state and, during a
 slideshow, the slide position. Its menu offers
 Show/Hide window, Pause/Resume voice (same as F8), Start/Stop listening and
 Quit. F8 keeps working while the window is hidden.
@@ -256,8 +258,8 @@ New recognition variants are added to `WORD_ALIASES` in
 ## Troubleshooting
 
 - **Light stays red:** the device is found but its audio stream will not
-  open yet. Bluetooth headsets can take a while; save the log from the Live
-  Capture tab if it never turns green.
+  open yet. Bluetooth headsets can take a while; check the engine log on the
+  Activity page if it never turns green.
 - **Commands ignored:** start the slideshow; without a running slideshow
   commands are only sent while PowerPoint is the window in front.
 - **"Stopped - the speech model is not installed yet":** press **Start** to

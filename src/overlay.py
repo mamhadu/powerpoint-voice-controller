@@ -9,6 +9,7 @@ import time
 import tkinter as tk
 
 import gui_logic
+from ui import tokens
 
 GWL_EXSTYLE = -20
 WS_EX_TRANSPARENT = 0x00000020
@@ -81,7 +82,7 @@ class FlashOverlay:
         self.top = top
 
         self.label = tk.Label(
-            top, text="", font=("Segoe UI", 16, "bold"), padx=22, pady=10,
+            top, text="", font=self._font(), padx=22, pady=10,
         )
         self.label.pack()
         self.set_colors(colors)
@@ -99,11 +100,21 @@ class FlashOverlay:
         except Exception:
             return 0
 
+    def _font(self):
+        try:
+            from ui import theme as ui_theme
+
+            return ui_theme.font_tuple("subtitle", self.root)
+        except Exception:
+            return tokens.font_spec("subtitle", ())
+
     def set_colors(self, colors):
-        self.label.config(
-            background=colors["overlay_bg"], foreground=colors["overlay_fg"]
-        )
-        self.top.config(background=colors["overlay_bg"])
+        """COLORS: a token palette (ui.tokens.palette()); the old flat dict
+        with overlay_bg/overlay_fg keys is accepted too."""
+        background = colors.get("toast_bg") or colors["overlay_bg"]
+        foreground = colors.get("toast_fg") or colors["overlay_fg"]
+        self.label.config(background=background, foreground=foreground)
+        self.top.config(background=background)
 
     def show(self, text):
         """Flash `text`; it fades out after about a second."""

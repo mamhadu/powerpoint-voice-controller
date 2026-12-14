@@ -14,6 +14,8 @@ component remains under its own license, reproduced in full below.
 | [pystray](https://github.com/moses-palmer/pystray) | 0.19.5 | LGPL 3.0 | Moses Palmér |
 | [Pillow](https://python-pillow.org) | 13.0.0 | MIT-CMU (HPND style, "PIL Software License") | Jeffrey 'Alex' Clark and contributors; Secret Labs AB; Fredrik Lundh |
 | [pywin32](https://github.com/mhammond/pywin32) | 312 | Python Software Foundation License | Mark Hammond and contributors |
+| [sv-ttk](https://github.com/rdbende/Sun-Valley-ttk-theme) (Sun Valley ttk theme) | 2.6.1 | MIT | rdbende |
+| [pywinstyles](https://github.com/Akascape/py-window-styles) | 1.8 | CC0 1.0 Universal (public domain dedication) | Akash Bora |
 | [PyInstaller](https://pyinstaller.org) (build tool) | 6.22.3 | GPL 2.0+ with bootloader exception | PyInstaller Development Team |
 
 Notes:
@@ -35,6 +37,14 @@ Notes:
   creates are not subject to the GPL. It is not included in the application.
 - **pywin32:** licensed under the PSF License, see
   <https://github.com/mhammond/pywin32/blob/main/license.txt>.
+- **sv-ttk:** the theme's Tcl files and sprite images are bundled in the
+  executable; its MIT license is reproduced below.
+- **pywinstyles:** dedicated to the public domain under CC0 1.0 Universal,
+  which requires no notice; the full text is at
+  <https://creativecommons.org/publicdomain/zero/1.0/legalcode>.
+- **Icons:** the interface icons are drawn with the Windows system icon
+  fonts "Segoe Fluent Icons" / "Segoe MDL2 Assets", which are part of Windows
+  and are not included in the application.
 
 ---
 
@@ -268,6 +278,30 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
+
+---
+
+## MIT License (sv-ttk)
+
+Copyright (c) rdbende <rdbende@proton.me>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ---
 
