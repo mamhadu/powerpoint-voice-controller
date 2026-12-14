@@ -632,7 +632,13 @@ class StatusRing(tk.Canvas, Themed):
                            fill=on_color,
                            font=font or ui_theme.font("body_strong"))
         self._draw_halo(0.0 if state != "listening" else self._phase())
-        if state != "listening":
+        if state == "paused":
+            # Subtle static halo: "on hold", not "off".
+            margin = self.size * 0.18 * 0.45
+            self.coords(self._halo, margin, margin, self.size - margin,
+                        self.size - margin)
+            self.itemconfigure(self._halo, fill=tokens.mix(color, bg, 0.84))
+        elif state != "listening":
             self.itemconfigure(self._halo, fill=tokens.mix(color, bg, 0.82))
 
     def _phase(self):
