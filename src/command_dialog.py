@@ -1,4 +1,4 @@
-"""Add/edit dialog for a custom voice command (Commands tab).
+"""Add/edit dialog for a custom voice command (Commands page).
 
 Non-blocking Toplevel: the result is delivered through ``on_saved(entry)``.
 The validation and storage logic lives in command_editor.py.
@@ -9,12 +9,15 @@ from tkinter import ttk
 import actions
 import command_editor
 import theme
+from ui import components, icons
+from ui import theme as ui_theme
 
 
 def _dialog_base(parent, title, colors, dark):
     top = tk.Toplevel(parent)
     top.title(title)
-    top.configure(background=colors["bg"], padx=14, pady=12)
+    pad = ui_theme.px(parent, 24)
+    top.configure(background=ui_theme.palette()["base"], padx=pad, pady=pad)
     try:
         if parent.winfo_viewable():
             top.transient(parent)
@@ -38,12 +41,9 @@ def _center_on(top, parent):
 
 
 def _style_listbox(listbox, colors):
-    listbox.config(
-        background=colors["field_bg"], foreground=colors["field_fg"],
-        selectbackground=colors["select_bg"],
-        selectforeground=colors["select_fg"],
-        highlightbackground=colors["border"], highlightcolor=colors["border"],
-    )
+    """Colours of the step list (design tokens; COLORS kept for callers)."""
+    ui_theme.style_classic(listbox, "field")
+    listbox.config(highlightcolor=ui_theme.palette()["border"])
 
 
 class CommandEditorDialog:
@@ -63,39 +63,59 @@ class CommandEditorDialog:
         )
         self.top = top
         top.protocol("WM_DELETE_WINDOW", self.cancel)
-        top.columnconfigure(1, weight=1)
+        top.bind("<Escape>", lambda _e: self.cancel())
+        px = lambda value: ui_theme.px(top, value)  # noqa: E731
+        top.columnconfigure(0, weight=1)
+
+        ttk.Label(top, text="Edit command" if entry else "Add command",
+                  style="Subtitle.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(top, style="Caption.TLabel",
+                  text="Say the phrase during a slideshow and the steps run "
+                       "in order.").grid(row=1, column=0, sticky="w",
+                                         pady=(px(2), px(16)))
 
         # ---- phrase and name ----
-        ttk.Label(top, text="Spoken phrase:").grid(
-            row=0, column=0, sticky="w", pady=2, padx=(0, 8))
+        card = components.Card(top)
+        card.grid(row=2, column=0, sticky="ew")
+        form = card.body
+        form.columnconfigure(1, weight=1)
+        ttk.Label(form, text="Spoken phrase", style="Card.TLabel").grid(
+            row=0, column=0, sticky="w", pady=px(2), padx=(0, px(16)))
         self.phrase_var = tk.StringVar(value=(entry or {}).get("phrase", ""))
-        self.phrase_entry = ttk.Entry(top, textvariable=self.phrase_var,
-                                      width=44)
-        self.phrase_entry.grid(row=0, column=1, columnspan=2, sticky="ew",
-                               pady=2)
+        self.phrase_entry = ttk.Entry(form, textvariable=self.phrase_var,
+                                      width=40, style="Card.TEntry")
+        self.phrase_entry.grid(row=0, column=1, sticky="ew", pady=px(2))
 
-        ttk.Label(top, text="Display name:").grid(
-            row=1, column=0, sticky="w", pady=2, padx=(0, 8))
+        ttk.Label(form, text="Display name", style="Card.TLabel").grid(
+            row=1, column=0, sticky="w", pady=(px(8), px(2)),
+            padx=(0, px(16)))
         name = (entry or {}).get("name", "")
         if entry and name == entry.get("phrase"):
             name = ""
         self.name_var = tk.StringVar(value=name)
-        ttk.Entry(top, textvariable=self.name_var, width=44).grid(
-            row=1, column=1, columnspan=2, sticky="ew", pady=2)
+        ttk.Entry(form, textvariable=self.name_var, width=40,
+                  style="Card.TEntry").grid(row=1, column=1, sticky="ew",
+                                            pady=(px(8), px(2)))
         ttk.Label(
-            top, style="Muted.TLabel",
+            form, style="Card.Caption.TLabel",
             text="Optional. Shown in the log and the on-screen flash.",
-        ).grid(row=2, column=1, columnspan=2, sticky="w")
+        ).grid(row=2, column=1, sticky="w")
 
         # ---- step list ----
-        ttk.Label(top, text="Steps (run in order):").grid(
-            row=3, column=0, columnspan=3, sticky="w", pady=(10, 2))
-        list_frame = ttk.Frame(top)
-        list_frame.grid(row=4, column=0, columnspan=2, sticky="nsew")
-        top.rowconfigure(4, weight=1)
+        steps_card = components.Card(top)
+        steps_card.grid(row=3, column=0, sticky="nsew", pady=(px(12), 0))
+        top.rowconfigure(3, weight=1)
+        steps = steps_card.body
+        steps.columnconfigure(0, weight=1)
+        steps.rowconfigure(1, weight=1)
+        ttk.Label(steps, text="Steps", style="Card.BodyStrong.TLabel").grid(
+            row=0, column=0, sticky="w", pady=(0, px(8)))
+        list_frame = ttk.Frame(steps, style="CardBody.TFrame")
+        list_frame.grid(row=1, column=0, sticky="nsew")
         self.step_list = tk.Listbox(
-            list_frame, height=6, exportselection=False, activestyle="none",
-            borderwidth=0, highlightthickness=1, font=("Segoe UI", 10),
+            list_frame, height=5, exportselection=False, activestyle="none",
+            borderwidth=0, highlightthickness=1, relief="flat",
+            font=ui_theme.font("body"),
         )
         scroll = ttk.Scrollbar(list_frame, command=self.step_list.yview)
         self.step_list.config(yscrollcommand=scroll.set)
@@ -103,86 +123,107 @@ class CommandEditorDialog:
         self.step_list.pack(side="left", fill="both", expand=True)
         _style_listbox(self.step_list, colors)
 
-        side = ttk.Frame(top)
-        side.grid(row=4, column=2, sticky="n", padx=(8, 0))
-        for text, command in (("Move up", lambda: self.move(-1)),
-                              ("Move down", lambda: self.move(1)),
-                              ("Remove", self.remove_selected)):
-            ttk.Button(side, text=text, command=command).pack(
-                fill="x", pady=(0, 4))
+        side = ttk.Frame(steps, style="CardBody.TFrame")
+        side.grid(row=1, column=1, sticky="n", padx=(px(8), 0))
+        for icon, command in (("chevron_up", lambda: self.move(-1)),
+                              ("chevron_down", lambda: self.move(1)),
+                              ("delete", self.remove_selected)):
+            components.IconButton(side, icon, command=command,
+                                  surface="card").pack(pady=(0, px(4)))
 
         # ---- add a step ----
-        add = ttk.LabelFrame(top, text="Add a step", padding=8)
-        add.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        ttk.Separator(steps, orient="horizontal").grid(
+            row=2, column=0, columnspan=2, sticky="ew", pady=px(12))
+        add = ttk.Frame(steps, style="CardBody.TFrame")
+        add.grid(row=3, column=0, columnspan=2, sticky="ew")
         add.columnconfigure(1, weight=1)
+        ttk.Label(add, text="Add a step", style="Card.BodyStrong.TLabel").grid(
+            row=0, column=0, columnspan=3, sticky="w", pady=(0, px(8)))
 
-        ttk.Label(add, text="Slideshow action:").grid(
-            row=0, column=0, sticky="w", pady=2, padx=(0, 8))
+        ttk.Label(add, text="Slideshow action", style="Card.TLabel").grid(
+            row=1, column=0, sticky="w", pady=px(2), padx=(0, px(16)))
         labels = [label for label, _name in command_editor.action_choices()]
         self.action_var = tk.StringVar(value=labels[0])
         self.action_combo = ttk.Combobox(
             add, textvariable=self.action_var, values=labels,
-            state="readonly", width=34,
+            state="readonly", width=34, style="Card.TCombobox",
         )
-        self.action_combo.grid(row=0, column=1, sticky="ew", pady=2)
+        self.action_combo.grid(row=1, column=1, sticky="ew", pady=px(2))
         self.action_combo.bind("<<ComboboxSelected>>",
                                lambda _e: self.update_arg_state())
-        ttk.Button(add, text="Add", command=self.add_action).grid(
-            row=0, column=2, padx=(8, 0), pady=2)
+        components.IconButton(add, "add", text="Add", surface="card",
+                              command=self.add_action).grid(
+            row=1, column=2, sticky="ew", padx=(px(8), 0), pady=px(2))
 
-        self.arg_label = ttk.Label(add, text="Argument:")
-        self.arg_label.grid(row=1, column=0, sticky="w", pady=2, padx=(0, 8))
+        self.arg_label = ttk.Label(add, text="Argument", style="Card.TLabel")
+        self.arg_label.grid(row=2, column=0, sticky="w", pady=px(2),
+                            padx=(0, px(16)))
         self.arg_var = tk.StringVar()
-        self.arg_entry = ttk.Entry(add, textvariable=self.arg_var)
-        self.arg_entry.grid(row=1, column=1, sticky="ew", pady=2)
-        self.arg_hint = ttk.Label(add, style="Muted.TLabel")
-        self.arg_hint.grid(row=1, column=2, sticky="w", padx=(8, 0))
+        self.arg_entry = ttk.Entry(add, textvariable=self.arg_var,
+                                   style="Card.TEntry")
+        self.arg_entry.grid(row=2, column=1, sticky="ew", pady=px(2))
+        self.arg_entry.bind("<Return>", lambda _e: self.add_action())
+        self.arg_hint = ttk.Label(add, style="Card.Caption.TLabel")
+        self.arg_hint.grid(row=3, column=1, sticky="w")
 
-        ttk.Label(add, text="Key or hotkey:").grid(
-            row=2, column=0, sticky="w", pady=2, padx=(0, 8))
+        ttk.Label(add, text="Key or hotkey", style="Card.TLabel").grid(
+            row=4, column=0, sticky="w", pady=(px(8), px(2)),
+            padx=(0, px(16)))
         self.keys_var = tk.StringVar()
-        keys_entry = ttk.Entry(add, textvariable=self.keys_var)
-        keys_entry.grid(row=2, column=1, sticky="ew", pady=2)
+        keys_entry = ttk.Entry(add, textvariable=self.keys_var,
+                               style="Card.TEntry")
+        keys_entry.grid(row=4, column=1, sticky="ew", pady=(px(8), px(2)))
         keys_entry.bind("<Return>", lambda _e: self.add_keys())
-        ttk.Button(add, text="Add", command=self.add_keys).grid(
-            row=2, column=2, padx=(8, 0), pady=2)
+        components.IconButton(add, "keyboard", text="Add", surface="card",
+                              command=self.add_keys).grid(
+            row=4, column=2, sticky="ew", padx=(px(8), 0),
+            pady=(px(8), px(2)))
         ttk.Label(
-            add, style="Muted.TLabel",
+            add, style="Card.Caption.TLabel",
             text="e.g. right, f5, ctrl+s, ctrl+shift+s",
-        ).grid(row=3, column=1, sticky="w")
+        ).grid(row=5, column=1, sticky="w")
 
-        ttk.Label(add, text="Type text:").grid(
-            row=4, column=0, sticky="w", pady=2, padx=(0, 8))
+        ttk.Label(add, text="Type text", style="Card.TLabel").grid(
+            row=6, column=0, sticky="w", pady=(px(8), px(2)),
+            padx=(0, px(16)))
         self.text_var = tk.StringVar()
-        text_entry = ttk.Entry(add, textvariable=self.text_var)
-        text_entry.grid(row=4, column=1, sticky="ew", pady=2)
+        text_entry = ttk.Entry(add, textvariable=self.text_var,
+                               style="Card.TEntry")
+        text_entry.grid(row=6, column=1, sticky="ew", pady=(px(8), px(2)))
         text_entry.bind("<Return>", lambda _e: self.add_text())
-        ttk.Button(add, text="Add", command=self.add_text).grid(
-            row=4, column=2, padx=(8, 0), pady=2)
+        components.IconButton(add, "text", text="Add", surface="card",
+                              command=self.add_text).grid(
+            row=6, column=2, sticky="ew", padx=(px(8), 0),
+            pady=(px(8), px(2)))
 
         self.step_error = tk.StringVar()
-        ttk.Label(add, textvariable=self.step_error, style="Error.TLabel",
-                  wraplength=440).grid(row=5, column=0, columnspan=3,
-                                       sticky="w")
+        ttk.Label(add, textvariable=self.step_error,
+                  style="Card.Error.TLabel", wraplength=px(440)).grid(
+            row=7, column=0, columnspan=3, sticky="w")
 
+        note = ttk.Frame(top, style="TFrame")
+        note.grid(row=4, column=0, sticky="ew", pady=(px(12), 0))
+        icons.make_label(note, "info", size=12,
+                         style="Caption.TLabel").pack(side="left", anchor="n",
+                                                      pady=(px(2), 0))
         ttk.Label(
-            top, style="Muted.TLabel", wraplength=480, justify="left",
+            note, style="Caption.TLabel", wraplength=px(480), justify="left",
             text=("Slideshow actions use PowerPoint directly while a "
                   "slideshow runs. Keys and typed text are only sent while "
                   "PowerPoint is the window in front."),
-        ).grid(row=6, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ).pack(side="left", padx=(px(8), 0))
 
         # ---- save / cancel ----
         self.error_var = tk.StringVar()
         ttk.Label(top, textvariable=self.error_var, style="Error.TLabel",
-                  wraplength=480).grid(row=7, column=0, columnspan=3,
-                                       sticky="w", pady=(6, 0))
-        buttons = ttk.Frame(top)
-        buttons.grid(row=8, column=0, columnspan=3, sticky="e", pady=(8, 0))
-        ttk.Button(buttons, text="Save", command=self.save).pack(
-            side="left")
-        ttk.Button(buttons, text="Cancel", command=self.cancel).pack(
-            side="left", padx=(8, 0))
+                  wraplength=px(480)).grid(row=5, column=0, sticky="w",
+                                           pady=(px(6), 0))
+        buttons = ttk.Frame(top, style="TFrame")
+        buttons.grid(row=6, column=0, sticky="e", pady=(px(12), 0))
+        ttk.Button(buttons, text="Save", command=self.save,
+                   style="Accent.TButton", width=10).pack(side="left")
+        ttk.Button(buttons, text="Cancel", command=self.cancel,
+                   width=10).pack(side="left", padx=(px(8), 0))
 
         theme.restyle_combobox_popdown(self.action_combo, colors)
         self.refresh_steps()
@@ -203,10 +244,15 @@ class CommandEditorDialog:
         name = self.selected_action()
         needs = command_editor.action_needs_arg(name)
         self.arg_entry.config(state="normal" if needs else "disabled")
-        self.arg_hint.config(text=command_editor.ARG_HINTS.get(name, ""))
+        hint = command_editor.ARG_HINTS.get(name, "")
+        self.arg_hint.config(text=hint)
+        if hint:
+            self.arg_hint.grid()
+        else:
+            self.arg_hint.grid_remove()
         if not needs:
             self.arg_var.set("")
-        label = {actions.GOTO: "Slide number:"}.get(name, "Argument:")
+        label = {actions.GOTO: "Slide number"}.get(name, "Argument")
         self.arg_label.config(text=label)
 
     def refresh_steps(self, select=None):
@@ -312,24 +358,28 @@ class ImportModeDialog:
         self.top = top
         top.resizable(False, False)
         top.protocol("WM_DELETE_WINDOW", self.cancel)
+        top.bind("<Escape>", lambda _e: self.cancel())
 
-        ttk.Label(top, text=text, wraplength=440, justify="left").pack(
-            anchor="w")
+        ttk.Label(top, text="Import profile", style="Subtitle.TLabel").pack(
+            anchor="w", pady=(0, ui_theme.px(top, 8)))
+        ttk.Label(top, text=text, wraplength=ui_theme.px(top, 440),
+                  justify="left").pack(anchor="w")
         self.device_var = tk.BooleanVar(value=False)
         if offer_device:
             ttk.Checkbutton(
                 top, variable=self.device_var,
                 text="Also use the microphone saved in the profile",
-            ).pack(anchor="w", pady=(8, 0))
+                style="Switch.TCheckbutton",
+            ).pack(anchor="w", pady=(ui_theme.px(top, 12), 0))
 
-        buttons = ttk.Frame(top)
-        buttons.pack(fill="x", pady=(14, 0))
+        buttons = ttk.Frame(top, style="TFrame")
+        buttons.pack(fill="x", pady=(ui_theme.px(top, 20), 0))
         ttk.Button(buttons, text="Cancel", command=self.cancel).pack(
             side="right")
         ttk.Button(buttons, text="Replace",
                    command=lambda: self.choose("replace")).pack(
             side="right", padx=(0, 8))
-        merge = ttk.Button(buttons, text="Merge",
+        merge = ttk.Button(buttons, text="Merge", style="Accent.TButton",
                            command=lambda: self.choose("merge"))
         merge.pack(side="right", padx=(0, 8))
 
