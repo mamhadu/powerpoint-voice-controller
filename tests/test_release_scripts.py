@@ -91,3 +91,28 @@ def test_release_workflow_uses_an_allowlist_of_app_paths():
         assert required in workflow
     for not_app in ("docs/**", "tests/**", "**/*.md"):
         assert not_app not in workflow.split("permissions:")[0].split("paths:")[1]
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_model_is_not_bundled_or_fetched_by_the_release():
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    build = (ROOT / "scripts" / "build.ps1").read_text(encoding="utf-8")
+
+    # The exe downloads the model on first run, so the release neither fetches
+    # nor bundles it, and the developer download script is not part of the app.
+    assert "download_model" not in workflow
+    assert "vosk-model" not in workflow
+    assert "models/" not in build and "download_model" not in build
+    assert "THIRD_PARTY_NOTICES.md" in build and '"assets;assets"' in build
+
+
+def test_download_script_verifies_the_same_checksum():
+    sys.path.insert(0, str(ROOT / "src"))
+    import model_manager
+
+    script = (ROOT / "scripts" / "download_model.ps1").read_text(encoding="utf-8")
+    assert model_manager.MODEL_SHA256 in script
+    assert model_manager.MODEL_NAME in script
+    assert "Get-FileHash" in script

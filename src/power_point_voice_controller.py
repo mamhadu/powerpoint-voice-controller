@@ -15,6 +15,7 @@ import win32gui
 from pynput import keyboard
 from vosk import Model, KaldiRecognizer
 
+import model_manager
 import user_aliases
 
 
@@ -23,7 +24,7 @@ import user_aliases
 # ============================================================
 
 APP_NAME = "PowerPoint Voice Controller"
-MODEL_NAME = "vosk-model-small-en-us-0.15"
+MODEL_NAME = model_manager.MODEL_NAME
 
 PREFERRED_SAMPLE_RATE = 16000
 DEVICE_CHECK_INTERVAL = 2.0
@@ -40,7 +41,9 @@ else:
     # Running from source: this file lives in <repo>/src/
     APP_DIR = Path(__file__).resolve().parent.parent
 
-MODEL_PATH = APP_DIR / "models" / MODEL_NAME
+# The speech model is not bundled in the exe: model_manager looks for it in
+# the bundle (older builds), the repository's models folder (from source) and
+# %APPDATA%\PowerPointVoiceController\models (downloaded on first run).
 
 audio_queue = queue.Queue(maxsize=AUDIO_QUEUE_MAX_SIZE)
 
@@ -75,18 +78,19 @@ def set_audio_state(state):
 # ============================================================
 
 def load_model():
-    model_file = MODEL_PATH / "am" / "final.mdl"
+    """Load the Vosk model.
 
+    Raises model_manager.ModelMissingError when no model is installed, so the
+    GUI can offer to download it.
+    """
     print(f"Application directory: {APP_DIR}")
-    print(f"Model directory: {MODEL_PATH}")
+
+    model_path = model_manager.require_model()
+
+    print(f"Model directory: {model_path}")
     print("Loading Vosk model...")
 
-    if not model_file.exists():
-        raise FileNotFoundError(
-            f"Vosk model not found: {model_file}"
-        )
-
-    model = Model(str(MODEL_PATH))
+    model = Model(str(model_path))
 
     print("Vosk model loaded successfully.")
     return model
