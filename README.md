@@ -8,14 +8,28 @@ on first run (see [Speech model](#speech-model-first-run-and-offline-use)).
 ## Features
 
 - Windows 11 style desktop GUI (Sun Valley theme, Fluent icons, Mica title
-  bar, light/dark) with a sidebar: **Home** (status, start/pause, microphone
-  and level, slideshow), **Commands**, **Activity** (one row per utterance:
-  what was heard and which command ran, with the engine log; a badge counts
-  phrases that were not understood) and **Settings**.
-- Slide readout while a slideshow runs ("Slide 7/24 · next: Pricing") and a
-  collapsible, scrollable **speaker notes** panel, read directly from
-  PowerPoint. The slide position also appears in the tray tooltip and in the
-  on-screen flash after a command ("Next slide · 8/24").
+  bar, light/dark) with a sidebar (Ctrl+1..4 switch pages):
+  - **Home**: a status ring (green listening, amber paused, grey/red when
+    the microphone is missing or not ready), one main button (Start
+    listening / Pause / Resume, F8) with Stop next to it, the last command
+    with what was heard, the slideshow position ("Slide 4 of 12", the
+    current title and "Next: Pricing"), the microphone picker with a level
+    bar, and the read-only speaker notes of the current slide.
+  - **Commands**: one search box over the built-in commands (grouped), your
+    own commands (add, edit, delete), aliases (add, remove) and profile
+    import/export.
+  - **Activity**: one row per utterance, newest first: what was heard and
+    which command ran (or "Not understood"), filter and search, "Map to..."
+    to turn a mis-heard phrase into an alias, and the raw engine log in a
+    collapsible panel. A badge in the sidebar counts new phrases that were
+    not understood.
+  - **Settings**: grouped options with a search box, saved immediately.
+  - **First-run setup**: three steps (welcome and speech model, microphone
+    with a live level bar, try "next slide"); it can be skipped and run
+    again from Settings.
+- Slide readout while a slideshow runs, read directly from PowerPoint. The
+  slide position also appears in the tray tooltip and in the on-screen
+  toast after a command ("Next slide 8/24").
 - Fast, accurate recognition: the recogniser only listens for the app's own
   vocabulary, and short commands fire as soon as they are recognised.
 - Recording-device status light: grey = no device, red = not ready,
@@ -38,7 +52,9 @@ on first run (see [Speech model](#speech-model-first-run-and-offline-use)).
   connected yet the app waits for it instead of switching to another device.
 - System tray icon (status colour, pause/resume, start/stop, quit) so the app
   can run out of sight during a presentation.
-- Confirmation sound and a small on-screen flash when a command runs.
+- Confirmation sound and a small Windows 11 style toast when a command
+  runs, in the screen corner or edge you choose (top or bottom; left,
+  centre or right). It never takes the focus from PowerPoint.
 - Live microphone level meter to check your input sensitivity.
 - Activity page: turn a mis-heard phrase into an alias with one click.
 - Light, dark or system theme, and an optional update check.
@@ -73,16 +89,16 @@ PowerPoint process is the foreground application. The engine log on the
 Activity page shows the route of every command in a `[CONTROL]` line.
 
 The **Activity** page marks commands that fired early, on a partial result,
-with "(early)".
+with a lightning mark.
 
 ## Custom commands
 
-On the **Commands** page, **Add** creates your own voice command:
+On the **Commands** page, **Add command** creates your own voice command:
 
 - **Spoken phrase**: what you say, for example "save file" (filler words are
   ignored, numbers alone are not allowed). A phrase that equals a built-in
   command replaces it.
-- **Display name** (optional): shown in the log and in the on-screen flash.
+- **Display name** (optional): shown in the log and in the on-screen toast.
 - **Steps**, run in order. Each step is one of:
   - a **slideshow action** (next, previous, first, last, go to slide number,
     black, white, resume, go back, start, end);
@@ -94,19 +110,20 @@ On the **Commands** page, **Add** creates your own voice command:
   PowerPoint directly while a slideshow runs; keys and typed text are only
   sent while PowerPoint is the window in front.
 
-**Edit...** (or a double-click) changes a command, **Remove** deletes it.
+The pencil button next to a command edits it, the bin deletes it.
 Commands are stored in `%APPDATA%\PowerPointVoiceController\command_map.json`
 and are added to the recogniser's vocabulary straight away. The built-in
-commands are listed below your own for reference.
+commands are listed above your own for reference; the search box at the top
+filters both lists and the aliases.
 
 ## Import and export profiles
 
-On the **Settings** page, **Export profile...** saves your settings, aliases
-and custom commands to a `*.ppvc.json` file. The microphone is left out unless
-you tick **Include this computer's microphone**, since device names differ
-between computers.
+In the **Profile** section of the **Commands** page, **Export...** saves your
+settings, aliases and custom commands to a `*.ppvc.json` file (Settings has a
+shortcut to it). The microphone is left out unless you turn on **Include this
+computer's microphone**, since device names differ between computers.
 
-**Import profile...** reads such a file and asks how to apply it:
+**Import...** reads such a file and asks how to apply it:
 
 - **Merge** adds the profile's aliases and commands and replaces entries with
   the same phrase; your other aliases and commands are kept.
@@ -125,16 +142,22 @@ Settings, aliases and custom commands are stored per user in
 `user_aliases.json` and `command_map.json`). Everything below is on the **Settings** page and is saved
 as soon as you change it.
 
+Type in **Find a setting** to filter the list.
+
 | Option | What it does |
 |---|---|
-| Start listening on launch | Starts capture automatically with the last microphone (default on) |
-| Start minimized | Hides the window to the tray at launch |
-| Minimize to tray on close | The close button hides the window; use the tray menu to quit. Off = close quits |
-| Confirmation sound | Short beep when a command runs |
-| On-screen flash | Briefly shows the command name at the top right. It never takes focus from PowerPoint |
-| Theme | System (follows Windows), light or dark |
-| Check for updates | Looks for a newer release once at startup and shows a banner; "Check for updates now" does it on demand |
-| Profile | Export or import settings, aliases and custom commands (see above) |
+| App theme | System (follows Windows), light or dark |
+| Start listening when the app opens | Starts capture automatically with the last microphone (default on) |
+| Start minimized to the tray | Hides the window to the tray at launch |
+| Keep running in the tray when closed | The close button hides the window; use the tray menu to quit. Off = close quits |
+| Confirmation sound | Short sound when a command runs |
+| On-screen toast | Briefly shows the command name. It never takes the focus from PowerPoint |
+| Toast position | Top right (default), top left, top centre, bottom right, bottom left or bottom centre; **Preview** shows a sample toast |
+| Show speaker notes | Shows the current slide's notes on the Home page |
+| Offline speech model | Shows whether the model is installed; downloads it when missing |
+| Check for updates at startup | Looks for a newer release once at startup and shows a banner; **Check now** does it on demand |
+| Profile | Opens the Commands page, where profiles are exported and imported (see above) |
+| Run setup again | Opens the first-run setup again |
 
 **Microphone:** the chosen device (name and host API) is remembered, including
 "Windows default". If it is unplugged at launch the list shows
@@ -143,8 +166,9 @@ as soon as it returns.
 
 **Aliases:** phrases that were heard but not understood appear on the
 **Activity** page as "Not understood" (the sidebar badge counts new ones).
-Select one, pick the command it should trigger and press **Add alias**. Saved
-aliases are listed on the **Commands** page and can be removed there.
+Press **Map to...** on such a row and pick the command it should trigger.
+Aliases are listed on the **Commands** page, where you can also add and
+remove them.
 
 **Tray:** the tray icon carries a coloured dot (grey = no device, red = not
 ready, amber = paused, green = listening) and a tooltip with the state and, during a
@@ -173,7 +197,8 @@ the speech model is not included and is downloaded on first run.
 
 ## Speech model, first run and offline use
 
-On first run the app shows a **Download the speech model** dialog: the Vosk
+On first run the app opens the first-run setup and shows a **Download the
+speech model** dialog: the Vosk
 speech model (`vosk-model-small-en-us-0.15`, about 40 MB) is downloaded
 **once** from [alphacephei.com](https://alphacephei.com/vosk/models). The
 dialog shows the progress in MB and can be cancelled; if the download fails

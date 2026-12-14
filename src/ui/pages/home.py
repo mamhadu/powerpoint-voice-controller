@@ -21,6 +21,7 @@ import gui_logic
 from ui import components as ui
 from ui import home_logic as logic
 from ui import icons
+from ui import layout
 from ui import theme
 from ui import tokens
 
@@ -164,7 +165,9 @@ class HomePage(ui.Page):
                                         command=self._primary_clicked,
                                         icon="mic", hint="")
         self.primary.pack(side="left")
-        self.stop_button = ui.IconButton(buttons, "stop", text="Stop",
+        # "mic_off" reads as "stop listening"; the square "stop" glyph
+        # looked like a checkbox next to the big button.
+        self.stop_button = ui.IconButton(buttons, "mic_off", text="Stop",
                                          command=self.app.stop,
                                          surface="card")
         self._buttons = buttons
@@ -381,13 +384,13 @@ class HomePage(ui.Page):
 
     def _wrap(self, labels, available):
         """Wrap LABELS to the AVAILABLE width (with hysteresis, see
-        home_logic.next_wraplength: a plain "wrap to the width" loops
-        forever when the ScrollFrame's scrollbar toggles)."""
+        ui.layout.next_wraplength: a plain "wrap to the width" can loop
+        forever inside a ScrollFrame)."""
         for label in labels:
             current = self._wraps.get(label)
-            width = logic.next_wraplength(current, available,
-                                          slack=self.px(32),
-                                          minimum=self.px(120))
+            width = layout.next_wraplength(current, available,
+                                           slack=self.px(32),
+                                           minimum=self.px(120))
             if width != current:
                 self._wraps[label] = width
                 label.configure(wraplength=width)

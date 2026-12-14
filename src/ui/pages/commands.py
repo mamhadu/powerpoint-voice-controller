@@ -15,6 +15,7 @@ from tkinter import ttk
 from ui import commands_logic as logic
 from ui import components as ui
 from ui import icons
+from ui import layout
 
 GROUP_ICONS = {"Navigation": "slide", "Screen": "window",
                "Slideshow": "play", "Other": "commands"}
@@ -26,8 +27,8 @@ class CommandsPage(ui.Page):
     def __init__(self, parent, app):
         super().__init__(parent, app)
         px = self.px
-        self._wraps = []           # [(label, reserved px)] re-wrapped on resize
-        self._width = px(712)
+        # Labels re-wrapped on resize (with hysteresis, see ui.layout).
+        self._wraps = layout.WrapGroup(px, width=px(712), minimum=160)
         self._builtin_set = logic.builtin_phrases(app.builtin_commands)
         try:
             self._choices = list(app.command_choices())
@@ -69,23 +70,10 @@ class CommandsPage(ui.Page):
 
     def _wrap(self, label, reserved):
         """Let LABEL wrap at the page width minus RESERVED effective px."""
-        self._wraps.append((label, self.px(reserved)))
-        label.configure(wraplength=max(self.px(160),
-                                       self._width - self.px(reserved)))
+        self._wraps.add(label, reserved)
 
     def _on_resize(self, event):
-        if abs(event.width - self._width) < 2:
-            return
-        self._width = event.width
-        alive = []
-        for label, reserved in self._wraps:
-            try:
-                label.configure(wraplength=max(self.px(160),
-                                               event.width - reserved))
-                alive.append((label, reserved))
-            except tk.TclError:
-                pass               # destroyed by a list rebuild
-        self._wraps = alive
+        self._wraps.update(event.width)
 
     def _section(self, parent, text, top=24):
         header = ui.SectionHeader(parent, text)

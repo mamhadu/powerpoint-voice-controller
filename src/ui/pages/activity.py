@@ -122,11 +122,8 @@ class Feed(ttk.Frame, ui.Themed):
         return self.px(6)
 
     def _on_scroll(self, first, last):
-        if float(first) <= 0.0 and float(last) >= 1.0:
-            self.scrollbar.grid_remove()
-        else:
-            self.scrollbar.grid(row=0, column=1, sticky="ns")
-        self.scrollbar.set(first, last)
+        # Floating scrollbar: the canvas width never depends on it.
+        ui.set_overlay_scrollbar(self.scrollbar, first, last)
 
     def _pointer_inside(self):
         x, y = self.winfo_pointerxy()
@@ -616,7 +613,7 @@ class ActivityPage(ui.Page):
         self.clear_button = ui.IconButton(head, "clear", text="Clear",
                                           command=self._clear)
         self.clear_button.pack(side="right")
-        self.log_button = ui.IconButton(head, "text", text="Raw log",
+        self.log_button = ui.IconButton(head, "document", text="Raw log",
                                         command=self.toggle_log)
         self.log_button.pack(side="right", padx=(0, px(8)))
 

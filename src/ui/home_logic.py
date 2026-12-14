@@ -4,6 +4,7 @@ Kept apart from ui/pages/home.py so they can be unit tested without a
 display.
 """
 import gui_logic
+from ui.layout import next_wraplength  # noqa: F401  (shared helper)
 
 # What the primary button does.
 ACTION_START = "start"          # app.start() (also opens the model dialog)
@@ -162,18 +163,3 @@ def device_warning(entry):
         return ("This microphone is not connected. Plug it in or pick "
                 "another one.")
     return ""
-
-
-def next_wraplength(current, available, slack=32, minimum=120):
-    """Wrap length for a label given the AVAILABLE width (pixels).
-
-    Shrinks at once (no clipping) but only grows when the space grew by
-    more than SLACK. The hysteresis breaks the feedback loop of a
-    ScrollFrame whose scrollbar appears when the wrapped text gets taller
-    (narrower) and disappears when it gets shorter (wider), which would
-    otherwise re-layout forever at some window widths.
-    """
-    available = max(int(minimum), int(available))
-    if not current or available < current or available > current + slack:
-        return available
-    return current
