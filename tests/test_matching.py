@@ -36,7 +36,6 @@ from power_point_voice_controller import match_command  # noqa: E402
         ("go back", "Go back"),
         ("go back please", "Go back"),
         ("go to the last slide", "Last slide"),
-        ("go to the roadmap slide", 'Go to slide "roadmap"'),
     ],
 )
 def test_commands_are_recognised(text, expected):

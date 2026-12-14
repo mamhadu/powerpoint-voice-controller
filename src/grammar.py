@@ -7,7 +7,7 @@ unrelated words; anything else is reported as ``[unk]``.
 
 The list is derived from the engine's data (command phrases, filler words,
 recognition variants and slide-number words) plus every phrase registered in
-:mod:`vocabulary` (slide titles, aliases, custom commands). Only plain words
+:mod:`vocabulary` (aliases, custom commands). Only plain words
 (letters and apostrophes) are kept, because the model's lexicon cannot contain
 anything else; Vosk ignores unknown words with a warning.
 """
@@ -29,8 +29,7 @@ NUMBER_WORDS = (
 # Vosk homophones of number words, accepted by the number parser.
 NUMBER_HOMOPHONES = ("to", "too", "for", "won", "ate")
 
-# Words of commands that are being added ("white screen", "go back",
-# "go to <title> slide"); listed explicitly so the grammar has them even
+# Words of newer commands ("white screen", "go back"); listed explicitly so the grammar has them even
 # before the engine's command table contains them.
 BASE_PHRASES = (
     "next slide", "previous slide", "first slide", "last slide",

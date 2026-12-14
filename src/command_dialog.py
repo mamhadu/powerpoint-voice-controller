@@ -206,8 +206,7 @@ class CommandEditorDialog:
         self.arg_hint.config(text=command_editor.ARG_HINTS.get(name, ""))
         if not needs:
             self.arg_var.set("")
-        label = {actions.GOTO: "Slide number:",
-                 actions.GOTO_TITLE: "Slide title:"}.get(name, "Argument:")
+        label = {actions.GOTO: "Slide number:"}.get(name, "Argument:")
         self.arg_label.config(text=label)
 
     def refresh_steps(self, select=None):

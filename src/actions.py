@@ -20,7 +20,6 @@ PREVIOUS = "previous"
 FIRST = "first"
 LAST = "last"
 GOTO = "goto"              # ARG: slide number (int, 1-based)
-GOTO_TITLE = "goto_title"  # ARG: spoken title text (str)
 BLACK = "black"
 WHITE = "white"
 RESUME = "resume"
@@ -29,12 +28,12 @@ START = "start"
 END = "end"
 
 ACTIONS = (
-    NEXT, PREVIOUS, FIRST, LAST, GOTO, GOTO_TITLE,
+    NEXT, PREVIOUS, FIRST, LAST, GOTO,
     BLACK, WHITE, RESUME, BACK, START, END,
 )
 
 # Actions that need an argument.
-ACTIONS_WITH_ARG = (GOTO, GOTO_TITLE)
+ACTIONS_WITH_ARG = (GOTO,)
 
 STEP_KINDS = ("action", "press", "hotkey", "type")
 

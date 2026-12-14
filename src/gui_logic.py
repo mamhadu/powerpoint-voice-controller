@@ -291,7 +291,6 @@ BUILTIN_COMMANDS = (
     ("Next slide (please)", "Advances one slide"),
     ("Previous slide (please)", "Goes back one slide"),
     ("Go to slide five / slide 21", "Jumps to that slide number"),
-    ("Go to the pricing slide", "Jumps to the slide with that title"),
     ("First slide / Go to the beginning", "Jumps to the first slide"),
     ("Last slide", "Jumps to the last slide"),
     ("Go back", "Returns to the slide you jumped from"),

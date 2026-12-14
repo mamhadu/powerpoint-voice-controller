@@ -50,7 +50,6 @@ on first run (see [Speech model](#speech-model-first-run-and-offline-use)).
 | "go to the beginning" | First slide |
 | "first slide" / "last slide" | Jump to the first / last slide |
 | "go to slide five" / "slide twenty one" / "slide 7" (1 to 999) | Jump to that slide number |
-| "go to the roadmap slide" | Jump to the slide whose title best matches "roadmap" (needs a running slideshow) |
 | "go back" | Return to the slide you jumped from |
 | "black screen" / "white screen" | Black or white out the screen |
 | "resume" | Leave the black or white screen |
@@ -63,9 +62,8 @@ Filler words such as "please", "the" or "now" are ignored.
 sent to PowerPoint directly (COM automation), so they work even when another
 window has the focus, for example your notes or a browser on the laptop
 screen. Without a running slideshow they fall back to key presses, and only
-when the PowerPoint process is the foreground application; "go to the
-roadmap slide" needs a running slideshow. "start presentation" works while
-PowerPoint has a presentation open.
+when the PowerPoint process is the foreground application. "start
+presentation" works while PowerPoint has a presentation open.
 
 The **Live Capture** log marks commands that fired early, on a partial
 result, with "(early)".
@@ -80,7 +78,7 @@ On the **Commands** tab, **Add...** creates your own voice command:
 - **Display name** (optional): shown in the log and in the on-screen flash.
 - **Steps**, run in order. Each step is one of:
   - a **slideshow action** (next, previous, first, last, go to slide number,
-    go to slide with a title, black, white, resume, go back, start, end);
+    black, white, resume, go back, start, end);
   - a **key or hotkey**, written like `right`, `f5`, `ctrl+s` or
     `ctrl+shift+s` (unknown key names are reported straight away);
   - **text to type**.

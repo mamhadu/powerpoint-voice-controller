@@ -220,5 +220,5 @@ def test_describe_step():
     assert command_map.describe_step(("type", "hi")) == 'Type "hi"'
     assert command_map.describe_step(("action", "next", None)) == "Next slide"
     assert command_map.describe_step(("action", "goto", 4)) == "Go to slide 4"
-    assert command_map.describe_step(("action", "goto_title", "Pricing")) == 'Go to slide "Pricing"'
+    assert command_map.describe_step(("action", "goto_title", "Pricing")).startswith("Invalid step")
     assert command_map.describe_step(("bogus",)).startswith("Invalid step")

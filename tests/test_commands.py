@@ -343,11 +343,6 @@ def test_go_back_with_keys(keys):
     ]
 
 
-def test_goto_title_has_no_key_fallback(keys):
-    engine.execute_command("go to the roadmap slide")
-    assert keys == []
-
-
 # ---------- executor routing ----------
 
 @pytest.fixture
@@ -360,8 +355,6 @@ def com(monkeypatch, keys):
                             lambda n=name: calls.append(n) or True)
     monkeypatch.setattr(engine.powerpoint, "goto_slide",
                         lambda n: calls.append(("goto_slide", n)) or True)
-    monkeypatch.setattr(engine.powerpoint, "goto_title",
-                        lambda t: calls.append(("goto_title", t)) or t == "roadmap")
     resumed = {"ok": False}
     monkeypatch.setattr(engine.powerpoint, "resume",
                         lambda: calls.append("resume") or resumed["ok"])
@@ -376,12 +369,12 @@ class Calls(list):
 
 def test_com_used_when_slideshow_running(com, keys):
     for text in ["next slide", "previous slide", "first slide", "last slide",
-                 "slide seven", "go to the roadmap slide", "black screen",
+                 "slide seven", "black screen",
                  "white screen", "go back", "end presentation"]:
         engine.execute_command(text)
     assert com == [
         "next_slide", "previous_slide", "first_slide", "last_slide",
-        ("goto_slide", 7), ("goto_title", "roadmap"), "black", "white",
+        ("goto_slide", 7), "black", "white",
         "back", "end",
     ]
     assert keys == []
@@ -397,11 +390,10 @@ def test_com_works_without_foreground(com, keys, monkeypatch):
 def test_com_failure_fires_no_hook(com, keys, monkeypatch):
     fired = []
     monkeypatch.setattr(engine, "_fire_hook", lambda hook, arg: fired.append(arg))
-    engine.execute_command("go to the banana slide")
     engine.execute_command("resume")  # not blanked: resume() returns False
     assert fired == []
-    engine.execute_command("go to the roadmap slide")
-    assert fired == ['Go to slide "roadmap"']
+    engine.execute_command("next slide")
+    assert fired == ["Next slide"]
 
 
 def test_com_resume(com, keys):
@@ -456,22 +448,7 @@ def test_is_powerpoint_foreground_delegates(monkeypatch):
     assert engine.is_powerpoint_foreground() is True
 
 
-# ---------- go to <title> slide ----------
-
-@pytest.mark.parametrize(
-    "text, title",
-    [
-        ("go to the roadmap slide", "roadmap"),
-        ("go to roadmap slide", "roadmap"),
-        ("go to the quarterly results slide", "quarterly results"),
-        ("go to the questions life", "questions"),
-    ],
-)
-def test_goto_title_matching(text, title):
-    name, steps = engine.match_command(text)
-    assert steps == (("action", "goto_title", title),)
-    assert name == f'Go to slide "{title}"'
-
+# ---------- "go to the ... slide" phrasing of built-in commands ----------
 
 @pytest.mark.parametrize(
     "text, name",
@@ -482,19 +459,18 @@ def test_goto_title_matching(text, title):
         ("go to slide five", "Go to slide 5"),
     ],
 )
-def test_goto_title_prefers_builtins(text, name):
+def test_go_to_builtin_slide_phrases(text, name):
     assert engine.match_command(text)[0] == name
 
 
 @pytest.mark.parametrize(
     "text",
-    ["go to five slide", "go to the 12 slide", "go to the slide",
-     "go to the roadmap", "please go roadmap slide",
-     "go to " + "word " * 9 + "slide"],
+    ["go to the roadmap slide", "go to the pricing slide",
+     "go to the quarterly results slide", "go to five slide",
+     "go to the slide", "please go roadmap slide"],
 )
-def test_goto_title_rejected(text):
-    match = engine.match_command(text)
-    assert match is None or match[1][0][1] != "goto_title"
+def test_title_jumps_are_not_commands(text):
+    assert engine.match_command(text) is None
 
 
 def test_aliases_accept_new_commands():

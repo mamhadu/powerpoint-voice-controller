@@ -7,7 +7,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import powerpoint as pp  # noqa: E402
-import vocabulary  # noqa: E402
 
 
 # ---------- fake PowerPoint COM object model ----------
@@ -155,17 +154,10 @@ def app():
 
 
 @pytest.fixture
-def notified():
-    return []
-
-
-@pytest.fixture
-def ctrl(app, notified):
+def ctrl(app):
     holder = {"app": app}
     controller = pp.PowerPointController(
         app_getter=lambda: holder["app"],
-        refresh_interval=3600,
-        on_titles_changed=lambda: notified.append(1),
     )
     controller.holder = holder
     yield controller
@@ -178,51 +170,16 @@ def show(ctrl, app):
     return app.view
 
 
-# ---------- title matching ----------
-
-TITLES = ["Intro", "Agenda", "Quarterly results", "Roadmap", "Questions",
-          "Results summary"]
-
-
-@pytest.mark.parametrize(
-    "spoken, index",
-    [
-        ("agenda", 1),
-        ("the agenda", 1),
-        ("roadmap", 3),
-        ("road map", 3),
-        ("quarterly results", 2),
-        ("quarterly result", 2),
-        ("results summary", 5),
-        ("questions", 4),
-        ("question", 4),
-    ],
-)
-def test_best_title_match(spoken, index):
-    assert pp.best_title_match(spoken, TITLES) == index
-
-
-@pytest.mark.parametrize("spoken", ["results", "banana", "", "the", "summary of everything we did"])
-def test_best_title_match_rejects_unclear(spoken):
-    assert pp.best_title_match(spoken, TITLES) is None
-
-
-def test_duplicate_titles_pick_first():
-    assert pp.best_title_match("demo", ["Intro", "Demo", "Demo", ""]) == 1
-
-
 # ---------- controller with fake COM ----------
 
-def test_no_powerpoint_returns_defaults(notified):
-    ctrl = pp.PowerPointController(app_getter=lambda: None, refresh_interval=3600,
-                                   on_titles_changed=lambda: notified.append(1))
+def test_no_powerpoint_returns_defaults():
+    ctrl = pp.PowerPointController(app_getter=lambda: None)
     try:
         assert ctrl.slideshow_running() is False
         assert ctrl.state() is None
         assert ctrl.next_slide() is False
         assert ctrl.start() is False
         assert ctrl.slide_titles() == []
-        assert notified == []
     finally:
         ctrl.stop()
 
@@ -231,8 +188,7 @@ def test_exceptions_never_reach_caller():
     def boom():
         raise RuntimeError("COM gone")
 
-    ctrl = pp.PowerPointController(app_getter=boom, refresh_interval=3600,
-                                   on_titles_changed=lambda: None)
+    ctrl = pp.PowerPointController(app_getter=boom)
     try:
         assert ctrl.slideshow_running() is False
         assert ctrl.goto_slide(2) is False
@@ -248,8 +204,7 @@ def test_timeout_returns_default():
         release.wait(5)
         return None
 
-    ctrl = pp.PowerPointController(app_getter=slow, timeout=0.1, refresh_interval=3600,
-                                   on_titles_changed=lambda: None)
+    ctrl = pp.PowerPointController(app_getter=slow, timeout=0.1)
     try:
         assert ctrl.slideshow_running() is False
     finally:
@@ -303,18 +258,11 @@ def test_navigation(ctrl, show):
     assert show.position == 4
 
 
-def test_goto_title(ctrl, show):
-    assert ctrl.goto_title("road map") is True
-    assert show.position == 4
-    assert ctrl.goto_title("banana") is False
-    assert show.position == 4
-
-
 def test_history_and_back(ctrl, show):
     assert ctrl.back() is False
     ctrl.goto_slide(3)
     ctrl.next_slide()           # 4, not a jump
-    ctrl.goto_title("agenda")   # from 4 to 2
+    ctrl.goto_slide(2)          # from 4 to 2
     ctrl.last_slide()           # from 2 to 5
     assert ctrl.history() == [1, 4, 2]
     assert ctrl.back() is True
@@ -359,42 +307,6 @@ def test_slide_titles_fallback_to_first_text_shape(ctrl, app):
     assert ctrl.slide_titles() == [
         "Intro", "Body text more", "", "Roadmap", "Questions",
     ]
-
-
-def test_titles_refresh_notifies_on_change(ctrl, app, notified):
-    assert ctrl.refresh_titles()[:2] == ["Intro", "Agenda"]
-    count = len(notified)
-    assert count >= 1
-    ctrl.refresh_titles()
-    assert len(notified) == count  # unchanged: no notification
-    app.presentation.Slides.items[0].Shapes.Title = Shape("Welcome")
-    ctrl.refresh_titles()
-    assert len(notified) == count + 1
-    ctrl.holder["app"] = None  # PowerPoint closed
-    assert ctrl.refresh_titles() == []
-    assert len(notified) == count + 2
-
-
-def test_worker_refreshes_on_timer(app):
-    changed = threading.Event()
-    ctrl = pp.PowerPointController(app_getter=lambda: app, refresh_interval=0.05,
-                                   on_titles_changed=changed.set)
-    try:
-        ctrl.ensure_started()
-        assert changed.wait(2)
-        changed.clear()
-        app.presentation.Slides.items[0].Shapes.Title = Shape("Changed")
-        assert changed.wait(2)
-        assert ctrl.cached_titles()[0] == "Changed"
-    finally:
-        ctrl.stop()
-
-
-def test_titles_provider_registered(ctrl, monkeypatch):
-    ctrl.refresh_titles()
-    monkeypatch.setattr(pp, "_controller", ctrl)
-    assert pp.titles_provider()[:3] == ["intro", "agenda", "quarterly results"]
-    assert "roadmap" in vocabulary.extra_phrases()
 
 
 def test_module_functions_use_default_controller(ctrl, monkeypatch):

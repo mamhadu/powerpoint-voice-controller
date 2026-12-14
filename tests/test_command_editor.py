@@ -32,7 +32,6 @@ def test_action_choices_cover_every_action_once():
 
 def test_only_goto_actions_need_an_argument():
     assert ce.action_needs_arg(actions.GOTO)
-    assert ce.action_needs_arg(actions.GOTO_TITLE)
     assert not ce.action_needs_arg(actions.NEXT)
     assert not ce.action_needs_arg(None)
 
@@ -53,11 +52,7 @@ def test_build_goto_step_rejects_bad_numbers(text):
         ce.build_action_step(actions.GOTO, text)
 
 
-def test_build_goto_title_step():
-    step = ce.build_action_step(actions.GOTO_TITLE, "  Pricing ")
-    assert step == ("action", "goto_title", "Pricing")
-    with pytest.raises(ValueError):
-        ce.build_action_step(actions.GOTO_TITLE, "   ")
+
 
 
 def test_build_action_requires_known_action():

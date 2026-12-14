@@ -87,9 +87,10 @@ def test_tray_tooltip_with_slide_position():
 
 def test_builtin_commands_list_new_commands():
     phrases = " | ".join(p.lower() for p, _ in g.BUILTIN_COMMANDS)
-    for expected in ("white screen", "go back", "pricing slide", "resume",
+    for expected in ("white screen", "go back", "resume",
                      "next slide", "start presentation"):
         assert expected in phrases
+    assert "pricing" not in phrases
 
 
 # ---------------- model download ----------------

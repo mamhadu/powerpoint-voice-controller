@@ -16,7 +16,6 @@ ACTION_LABELS = {
     actions.FIRST: "First slide",
     actions.LAST: "Last slide",
     actions.GOTO: "Go to slide number...",
-    actions.GOTO_TITLE: "Go to slide with title...",
     actions.BLACK: "Black screen",
     actions.WHITE: "White screen",
     actions.RESUME: "Resume (leave black/white screen)",
@@ -27,7 +26,6 @@ ACTION_LABELS = {
 
 ARG_HINTS = {
     actions.GOTO: "slide number, e.g. 5",
-    actions.GOTO_TITLE: "title words, e.g. pricing",
 }
 
 
@@ -62,11 +60,6 @@ def build_action_step(name, arg_text=""):
         if not 1 <= number <= MAX_SLIDE_NUMBER:
             raise ValueError("The slide number must be between 1 and 999.")
         return actions.action(name, number)
-
-    if name == actions.GOTO_TITLE:
-        if not arg_text:
-            raise ValueError("Enter (part of) the slide title.")
-        return actions.action(name, arg_text)
 
     return actions.action(name)
 

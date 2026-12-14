@@ -481,9 +481,6 @@ GOTO_SLIDE_PREFIX = ("go", "to")
 GOTO_SLIDE_WORDS = {"slide", "slides"}
 MAX_SLIDE_NUMBER = 999
 
-# "go to [the] <title> slide": at most this many title words.
-MAX_TITLE_WORDS = 8
-
 _UNITS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
     "seven": 7, "eight": 8, "nine": 9,
@@ -686,37 +683,25 @@ def match_slide_number(heard):
     return f"Go to slide {number}", _act(actions.GOTO, number)
 
 
-def match_slide_title(heard):
-    """Match "go to [the] <title> slide" -> (name, steps) or None.
+def _match_goto_builtin(heard):
+    """"go to the last slide" -> the built-in "last slide" command.
 
-    "go to the last slide" style phrases resolve to the built-in command;
-    numbers are never treated as titles.
+    Only phrases of built-in commands ending in "slide" are accepted after
+    "go to", and they must match exactly (no extra words).
     """
-    if len(heard) < 4 or tuple(heard[:2]) != GOTO_SLIDE_PREFIX:
+    if len(heard) < 3 or tuple(heard[:2]) != GOTO_SLIDE_PREFIX:
         return None
 
-    last = heard[-1]
-
-    if last not in GOTO_SLIDE_WORDS and not word_matches(last, "slide"):
-        return None
-
-    middle = heard[2:-1]
-
-    if not middle or len(middle) > MAX_TITLE_WORDS:
-        return None
-
-    if parse_number(middle) is not None or all(w.isdigit() for w in middle):
-        return None
+    rest = heard[2:]
 
     for phrase, _name, _steps in COMMANDS:
         if phrase.endswith(" slide"):
-            builtin = _match_phrase(middle + ["slide"], phrase)
+            builtin = _match_phrase(rest, phrase)
 
             if builtin is not None:
                 return builtin
 
-    title = " ".join(middle)
-    return f'Go to slide "{title}"', _act(actions.GOTO_TITLE, title)
+    return None
 
 
 def _match_phrase(heard, wanted):
@@ -749,8 +734,8 @@ def match_command(text):
 
     steps is a tuple of steps in the actions.py format. Order:
     user aliases (exact match on the filler-stripped words), extra
-    matchers (register_matcher), slide numbers, built-in commands, then
-    "go to <title> slide". For built-in commands every word of a phrase
+    matchers (register_matcher), slide numbers, then built-in commands.
+    For built-in commands every word of a phrase
     must be matched in order and contiguously, allowing known recognition
     variants, and the utterance may contain at most MAX_EXTRA_WORDS other
     words.
@@ -779,12 +764,12 @@ def match_command(text):
     if numbered is not None:
         return numbered
 
-    builtin = _match_phrase(heard, None)
+    goto_builtin = _match_goto_builtin(heard)
 
-    if builtin is not None:
-        return builtin
+    if goto_builtin is not None:
+        return goto_builtin
 
-    return match_slide_title(heard)
+    return _match_phrase(heard, None)
 
 
 # ============================================================
@@ -813,7 +798,6 @@ _COM_FUNCTIONS = {
     actions.FIRST: "first_slide",
     actions.LAST: "last_slide",
     actions.GOTO: "goto_slide",
-    actions.GOTO_TITLE: "goto_title",
     actions.BLACK: "black",
     actions.WHITE: "white",
     actions.RESUME: "resume",
@@ -901,9 +885,6 @@ def _run_key_action(name, arg):
             return False
         _set_screen()
         return True
-
-    if name == actions.GOTO_TITLE:
-        return False  # needs the slide titles, only possible through COM
 
     if name == actions.BACK:
         if not _key_history:
@@ -1180,7 +1161,7 @@ def is_early_command(match):
     """True if a match may fire on a partial result.
 
     Commands whose last word could still be extended (slide numbers,
-    slide titles, typed text) must wait for the final result.
+    typed text) must wait for the final result.
     """
     if not isinstance(match, tuple) or len(match) < 2:
         return False
@@ -1192,7 +1173,7 @@ def is_early_command(match):
             if kind == "type":
                 return False
 
-            if kind == "action" and step[1] in ("goto", "goto_title"):
+            if kind == "action" and step[1] == "goto":
                 return False
     except Exception:
         return False

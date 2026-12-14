@@ -157,7 +157,6 @@ def test_partials_disabled(run, monkeypatch):
         (("Next slide", (("press", "right"),)), True),
         (("Next slide", (("action", "next", None),)), True),
         (("Go to slide 2", (("action", "goto", 2),)), False),
-        (("Go to Intro", (("action", "goto_title", "intro"),)), False),
         (("Go to slide 2", (("type", "2"), ("press", "enter"))), False),
         (("Broken", None), False),
     ],

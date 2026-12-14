@@ -345,8 +345,6 @@ def describe_step(step):
         name, arg = step[1], step[2]
         if name == actions.GOTO:
             return f"Go to slide {arg}"
-        if name == actions.GOTO_TITLE:
-            return f'Go to slide "{arg}"'
         return _ACTION_LABELS.get(name, name)
     if kind == "press":
         return f"Press {_key_label(step[1])}"

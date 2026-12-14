@@ -9,22 +9,11 @@ PowerPoint is never launched from here: the running instance is looked up with
 GetActiveObject for every task and released afterwards, so closing PowerPoint
 is never prevented by a lingering reference and a restarted PowerPoint is
 picked up automatically.
-
-The worker also refreshes the slide titles of the current presentation every
-REFRESH_INTERVAL seconds (only while PowerPoint runs) and notifies the
-recogniser vocabulary (``vocabulary.changed()``) when the set of titles
-changes, so the titles can be spoken in "go to the <title> slide".
 """
 
 import os
 import queue
-import re
 import threading
-import time
-from difflib import SequenceMatcher
-
-import vocabulary
-from user_aliases import FILLER_WORDS
 
 # PpSlideShowState
 PP_SLIDESHOW_RUNNING = 1
@@ -37,14 +26,7 @@ PP_SLIDESHOW_DONE = 5
 PP_PLACEHOLDER_BODY = 2
 
 DEFAULT_TIMEOUT = 2.0
-REFRESH_INTERVAL = 5.0
 HISTORY_LIMIT = 50
-
-# Fuzzy title matching: the best title must score at least TITLE_MIN_SCORE
-# and beat the runner-up by TITLE_MIN_MARGIN.
-TITLE_MIN_SCORE = 0.6
-TITLE_MIN_MARGIN = 0.1
-TITLE_WORD_RATIO = 0.8
 
 POWERPOINT_EXE = "powerpnt.exe"
 POWERPOINT_WINDOW_CLASS = "PPTFrameClass"
@@ -56,84 +38,12 @@ _STOP = object()
 
 
 # ============================================================
-# TEXT HELPERS AND TITLE MATCHING
+# TEXT HELPERS
 # ============================================================
 
 def _clean_text(text):
     """PowerPoint uses \\r / \\x0b for breaks: return single-line text."""
     return " ".join(str(text or "").replace("\x0b", " ").split())
-
-
-def title_words(text):
-    """Lower-case words of a title or utterance, without filler words."""
-    words = re.findall(r"[a-z0-9']+", str(text).lower())
-    return [word for word in words if word not in FILLER_WORDS]
-
-
-def _word_close(heard, expected):
-    if heard == expected:
-        return True
-    if min(len(heard), len(expected)) < 4:
-        return False
-    return SequenceMatcher(None, heard, expected).ratio() >= TITLE_WORD_RATIO
-
-
-def title_score(spoken, title):
-    """Similarity 0..1 between spoken words and title words (lists)."""
-    if not spoken or not title:
-        return 0.0
-    if spoken == title:
-        return 1.0
-    if "".join(spoken) == "".join(title):  # "road map" vs "Roadmap"
-        return 0.95
-
-    spoken_set, title_set = set(spoken), set(title)
-    spoken_hits = sum(
-        1 for w in spoken_set if any(_word_close(w, t) for t in title_set)
-    )
-    title_hits = sum(
-        1 for t in title_set if any(_word_close(w, t) for w in spoken_set)
-    )
-    ratio = SequenceMatcher(None, " ".join(spoken), " ".join(title)).ratio()
-
-    return (
-        0.5 * spoken_hits / len(spoken_set)
-        + 0.3 * title_hits / len(title_set)
-        + 0.2 * ratio
-    )
-
-
-def best_title_match(spoken, titles):
-    """Return the 0-based index of the title clearly matching SPOKEN, or None.
-
-    Titles that normalise to the same words count once (the first slide
-    wins), so a repeated title does not make the match ambiguous.
-    """
-    spoken_words = title_words(spoken)
-    if not spoken_words:
-        return None
-
-    scored = []
-    seen = set()
-    for index, title in enumerate(titles):
-        words = title_words(title)
-        key = tuple(words)
-        if not words or key in seen:
-            continue
-        seen.add(key)
-        scored.append((title_score(spoken_words, words), index))
-
-    if not scored:
-        return None
-
-    scored.sort(key=lambda item: (-item[0], item[1]))
-    best_score, best_index = scored[0]
-
-    if best_score < TITLE_MIN_SCORE:
-        return None
-    if len(scored) > 1 and best_score - scored[1][0] < TITLE_MIN_MARGIN:
-        return None
-    return best_index
 
 
 # ============================================================
@@ -279,18 +189,13 @@ class PowerPointController:
         self,
         app_getter=None,
         timeout=DEFAULT_TIMEOUT,
-        refresh_interval=REFRESH_INTERVAL,
-        on_titles_changed=None,
     ):
         self._get_app = app_getter or _default_app_getter
         self._timeout = timeout
-        self._refresh_interval = refresh_interval
-        self._on_titles_changed = on_titles_changed or vocabulary.changed
         self._tasks = queue.Queue()
         self._thread = None
         self._lock = threading.Lock()
         self._history = []
-        self._titles = ()
 
     # ---------- worker plumbing ----------
 
@@ -313,25 +218,13 @@ class PowerPointController:
     def _worker(self):
         com = _co_initialize()
         try:
-            self.refresh_titles()
-            next_refresh = time.monotonic() + self._refresh_interval
-
             while True:
-                wait = max(0.0, next_refresh - time.monotonic())
-                try:
-                    task = self._tasks.get(timeout=wait)
-                except queue.Empty:
-                    task = None
+                task = self._tasks.get()
 
                 if task is _STOP:
                     break
 
-                if task is not None:
-                    self._run_task(*task)
-
-                if time.monotonic() >= next_refresh:
-                    self.refresh_titles()
-                    next_refresh = time.monotonic() + self._refresh_interval
+                self._run_task(*task)
         finally:
             if com is not None:
                 try:
@@ -382,30 +275,6 @@ class PowerPointController:
         return box[0]
 
     # ---------- titles ----------
-
-    def refresh_titles(self):
-        """Re-read the titles; notify the vocabulary when they changed."""
-        def read(app):
-            presentation = _current_presentation(app)
-            return () if presentation is None else tuple(
-                _presentation_titles(presentation)
-            )
-
-        try:
-            titles = self._with_app(read) or ()
-        except Exception:
-            titles = ()
-
-        if titles != self._titles:
-            self._titles = titles
-            try:
-                self._on_titles_changed()
-            except Exception:
-                pass
-        return list(titles)
-
-    def cached_titles(self):
-        return list(self._titles)
 
     def slide_titles(self):
         """Titles of every slide (index 0 = slide 1); [] when unavailable."""
@@ -513,15 +382,6 @@ class PowerPointController:
         return self._navigate(
             lambda app, view: self._goto(app, view, number)
         )
-
-    def goto_title(self, spoken):
-        def move(app, view):
-            presentation = app.SlideShowWindows(1).Presentation
-            index = best_title_match(spoken, _presentation_titles(presentation))
-            if index is None:
-                return False
-            return self._goto(app, view, index + 1)
-        return self._navigate(move)
 
     def back(self):
         def move(app, view):
@@ -682,10 +542,6 @@ def goto_slide(number):
     return controller().goto_slide(number)
 
 
-def goto_title(spoken):
-    return controller().goto_title(spoken)
-
-
 def back():
     return controller().back()
 
@@ -712,22 +568,3 @@ def end():
 
 def slide_titles():
     return controller().slide_titles()
-
-
-def titles_provider():
-    """Vocabulary provider: normalised titles of the current presentation.
-
-    Uses the cache refreshed by the worker (never blocks on COM) and starts
-    the worker on first use.
-    """
-    ctrl = controller()
-    ctrl.ensure_started()
-    phrases = []
-    for title in ctrl.cached_titles():
-        words = title_words(title)
-        if words:
-            phrases.append(" ".join(words))
-    return phrases
-
-
-vocabulary.register_provider(titles_provider)
