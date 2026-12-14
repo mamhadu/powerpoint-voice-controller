@@ -346,3 +346,59 @@ def test_is_powerpoint_foreground_checks_process(monkeypatch):
                         lambda h, m: r"C:\Program Files\Google\Chrome\chrome.exe")
     assert pp.is_powerpoint_foreground() is False
     assert closed == ["handle", "handle"]
+
+
+# ---------- editing view navigation ----------
+
+class _EditView:
+    def __init__(self, index):
+        self.Slide = type("S", (), {"SlideIndex": index})()
+        self.went = None
+
+    def GotoSlide(self, n):
+        self.went = n
+        self.Slide.SlideIndex = n
+
+
+class _EditApp:
+    def __init__(self, index=2, total=5):
+        self.view = _EditView(index)
+        slides = type("Slides", (), {"Count": total})()
+        presentation = type("P", (), {"Slides": slides})()
+        self.ActiveWindow = type("W", (), {"View": self.view, "Presentation": presentation})()
+
+    def SlideShowWindows(self, n):
+        raise RuntimeError("no slideshow")
+
+    @property
+    def SlideShowWindowsCount(self):
+        return 0
+
+
+@pytest.mark.parametrize(
+    "name, arg, expected",
+    [("goto", 4, 4), ("next", None, 3), ("previous", None, 1),
+     ("first", None, 1), ("last", None, 5), ("goto", 9, False),
+     ("goto", "x", False), ("dance", None, False)],
+)
+def test_edit_navigate(monkeypatch, name, arg, expected):
+    app = _EditApp()
+    monkeypatch.setattr(pp, "_running_view", lambda a: None)
+    ctrl = pp.PowerPointController(app_getter=lambda: app)
+    try:
+        assert ctrl.edit_navigate(name, arg) == expected
+        if expected:
+            assert app.view.went == expected
+    finally:
+        ctrl.stop()
+
+
+def test_edit_navigate_refuses_while_slideshow_runs(monkeypatch):
+    app = _EditApp()
+    monkeypatch.setattr(pp, "_running_view", lambda a: object())
+    ctrl = pp.PowerPointController(app_getter=lambda: app)
+    try:
+        assert ctrl.edit_navigate("goto", 3) is False
+        assert app.view.went is None
+    finally:
+        ctrl.stop()

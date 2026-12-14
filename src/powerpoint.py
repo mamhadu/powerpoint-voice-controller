@@ -425,6 +425,47 @@ class PowerPointController:
 
     # ---------- show ----------
 
+    # ---------- editing (normal) view ----------
+
+    def edit_navigate(self, name, arg=None):
+        """Move to another slide in PowerPoint's editing window.
+
+        Used when no slideshow is running. NAME is one of "next",
+        "previous", "first", "last" or "goto" (ARG: slide number).
+        Returns the new slide number, or False.
+        """
+        def run(app):
+            if _running_view(app) is not None:
+                return False
+            try:
+                window = app.ActiveWindow
+                view = window.View
+                total = int(window.Presentation.Slides.Count)
+                current = int(view.Slide.SlideIndex)
+            except Exception:
+                return False
+
+            if name == "goto":
+                try:
+                    target = int(arg)
+                except (TypeError, ValueError):
+                    return False
+            else:
+                target = {
+                    "next": current + 1,
+                    "previous": current - 1,
+                    "first": 1,
+                    "last": total,
+                }.get(name)
+
+            if target is None or not 1 <= target <= total:
+                return False
+
+            view.GotoSlide(target)
+            return target
+
+        return self.call(run, default=False) or False
+
     def start(self):
         """Run the active presentation's slideshow from slide 1."""
         def run(app):
@@ -520,6 +561,10 @@ def has_presentation():
 
 def state():
     return controller().state()
+
+
+def edit_navigate(name, arg=None):
+    return controller().edit_navigate(name, arg)
 
 
 def next_slide():

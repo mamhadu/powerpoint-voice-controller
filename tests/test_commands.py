@@ -533,3 +533,47 @@ def test_matcher_result_executes(keys):
     finally:
         engine.unregister_matcher(matcher)
     assert keys == [("hotkey", ("ctrl", "s"))]
+
+
+# ---------- editing view: PowerPoint reachable, no slideshow ----------
+
+@pytest.fixture
+def editing(monkeypatch, keys):
+    calls = []
+    monkeypatch.setattr(engine.powerpoint, "has_presentation", lambda: True)
+    monkeypatch.setattr(
+        engine.powerpoint, "edit_navigate",
+        lambda name, arg=None: calls.append((name, arg)) or 3,
+    )
+    return calls
+
+
+def test_editing_view_navigates_through_com_not_keys(editing, keys):
+    for text in ["go to slide three", "next slide", "previous slide",
+                 "first slide", "last slide"]:
+        engine.execute_command(text)
+    assert editing == [("goto", 3), ("next", None), ("previous", None),
+                       ("first", None), ("last", None)]
+    assert keys == []  # never "3" + Enter into the editing window
+
+
+def test_editing_view_ignores_slideshow_only_actions(editing, keys, monkeypatch):
+    fired = []
+    monkeypatch.setattr(engine, "_fire_hook", lambda hook, arg: fired.append(arg))
+    for text in ["black screen", "white screen", "end presentation"]:
+        engine.execute_command(text)
+    assert keys == [] and editing == [] and fired == []
+
+
+def test_editing_view_failure_is_not_reported_as_done(monkeypatch, keys):
+    monkeypatch.setattr(engine.powerpoint, "has_presentation", lambda: True)
+    monkeypatch.setattr(engine.powerpoint, "edit_navigate", lambda name, arg=None: False)
+    fired = []
+    monkeypatch.setattr(engine, "_fire_hook", lambda hook, arg: fired.append(arg))
+    engine.execute_command("go to slide nine")
+    assert fired == [] and keys == []
+
+
+def test_route_is_logged(editing, capsys):
+    engine.execute_command("go to slide three")
+    assert "[CONTROL] goto 3 via editing view (COM): ok" in capsys.readouterr().out

@@ -968,12 +968,49 @@ def run_action(name, arg=None):
         use_com = powerpoint.slideshow_running()
 
     if use_com:
-        return _run_com_action(name, arg)
+        done = _run_com_action(name, arg)
+        _log_route(name, arg, "slideshow (COM)", done)
+        return done
 
+    if powerpoint.has_presentation():
+        # PowerPoint is reachable but no slideshow runs: the presentation
+        # is in the editing window, where slideshow keys ("3" + Enter,
+        # "b", ...) do nothing useful or even edit the deck. Navigate the
+        # editing window through COM instead; other actions do nothing.
+        if name in _EDIT_VIEW_ACTIONS:
+            done = bool(powerpoint.edit_navigate(_EDIT_VIEW_ACTIONS[name], arg))
+        else:
+            done = False
+        _log_route(name, arg, "editing view (COM)", done)
+        return done
+
+    # COM cannot reach PowerPoint (for example a file opened in Protected
+    # View): fall back to key presses, only when PowerPoint is in front.
     if not is_powerpoint_foreground():
+        _log_route(name, arg, "keys", False, "PowerPoint is not in front")
         return False
 
-    return _run_key_action(name, arg)
+    done = _run_key_action(name, arg)
+    _log_route(name, arg, "keys", done)
+    return done
+
+
+# Actions that also work in PowerPoint's editing window (no slideshow).
+_EDIT_VIEW_ACTIONS = {
+    actions.NEXT: "next",
+    actions.PREVIOUS: "previous",
+    actions.FIRST: "first",
+    actions.LAST: "last",
+    actions.GOTO: "goto",
+}
+
+
+def _log_route(name, arg, route, done, reason=""):
+    """One log line saying how an action was sent and whether it worked."""
+    what = name if arg is None else f"{name} {arg}"
+    result = "ok" if done else "not done"
+    suffix = f" ({reason})" if reason else ""
+    print(f"[CONTROL] {what} via {route}: {result}{suffix}")
 
 
 def execute_steps(steps):

@@ -61,9 +61,14 @@ Filler words such as "please", "the" or "now" are ignored.
 **How commands reach PowerPoint:** while a slideshow is running, commands are
 sent to PowerPoint directly (COM automation), so they work even when another
 window has the focus, for example your notes or a browser on the laptop
-screen. Without a running slideshow they fall back to key presses, and only
-when the PowerPoint process is the foreground application. "start
-presentation" works while PowerPoint has a presentation open.
+screen. Without a running slideshow, slide navigation ("next slide", "go to
+slide 3", "first slide", ...) moves the selected slide in PowerPoint's
+editing window, while slideshow-only commands (black or white screen, end)
+do nothing. "start presentation" works while PowerPoint has a presentation
+open. Key presses are used only when the app cannot reach PowerPoint
+directly (for example a file opened in Protected View), and only when the
+PowerPoint process is the foreground application. The Live Capture log shows
+the route of every command in a `[CONTROL]` line.
 
 The **Live Capture** log marks commands that fired early, on a partial
 result, with "(early)".
