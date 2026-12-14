@@ -780,19 +780,200 @@ def start_hotkey_listener():
 # SPEECH RECOGNITION
 # ============================================================
 
+# Imported here (not at the top) to keep this section self-contained.
+import grammar  # noqa: E402
+import vocabulary  # noqa: E402
+
+# Restrict the recogniser to the app's vocabulary (see grammar.py). Set to
+# False to troubleshoot with the model's full open vocabulary.
+USE_GRAMMAR = True
+
+# Act on partial results: a short command (one that cannot be extended by
+# further words, unlike "go to slide twenty ...") fires as soon as the same
+# partial text has been seen this many times in a row.
+USE_PARTIAL_RESULTS = True
+PARTIAL_STABLE_COUNT = 2
+
+UNKNOWN_TOKEN = grammar.UNKNOWN
+
+# Set from any thread when the vocabulary changes; the recognition thread
+# applies the new grammar (Vosk recognisers are not thread-safe).
+_grammar_dirty = threading.Event()
+
+
+def _on_vocabulary_changed():
+    _grammar_dirty.set()
+
+
+vocabulary.add_listener(_on_vocabulary_changed)
+
+
+def clean_recognized_text(text):
+    """Strip "[unk]" tokens and extra whitespace; "" means silence."""
+    words = str(text or "").split()
+    return " ".join(word for word in words if word != UNKNOWN_TOKEN).strip()
+
+
+def create_recognizer(model, sample_rate):
+    """Create the Kaldi recogniser, restricted to the grammar if enabled."""
+    if USE_GRAMMAR:
+        _grammar_dirty.clear()
+
+        try:
+            recognizer = KaldiRecognizer(
+                model, sample_rate, grammar.grammar_json()
+            )
+            print("[VOICE] Restricted command grammar enabled.")
+            return recognizer
+        except Exception as error:
+            print(f"[VOICE] Grammar unavailable, using full vocabulary: {error}")
+
+    return KaldiRecognizer(model, sample_rate)
+
+
+class _UtteranceState:
+    """Partial-result bookkeeping for the utterance being decoded."""
+
+    def __init__(self, recognizer=None):
+        self.recognizer = recognizer
+        self.reset()
+
+    def reset(self):
+        self.last_partial = ""
+        self.stable_count = 0
+        self.evaluated = None   # partial text already checked for a match
+        self.fired = None       # text executed early in this utterance
+
+
+_utterance = _UtteranceState()
+
+
+def _state_for(recognizer):
+    global _utterance
+
+    if _utterance.recognizer is not recognizer:
+        _utterance = _UtteranceState(recognizer)
+
+    return _utterance
+
+
+def _apply_grammar(recognizer, state):
+    """Apply the rebuilt grammar. Only call on the recognition thread."""
+    _grammar_dirty.clear()
+
+    try:
+        # SetGrammar is ignored while an utterance is being decoded.
+        recognizer.Reset()
+        recognizer.SetGrammar(grammar.grammar_json())
+        print("[VOICE] Command grammar updated.")
+    except Exception as error:
+        print(f"[VOICE] Could not update the grammar: {error}")
+
+    state.reset()
+
+
+def is_early_command(match):
+    """True if a match may fire on a partial result.
+
+    Commands whose last word could still be extended (slide numbers,
+    slide titles, typed text) must wait for the final result.
+    """
+    if not isinstance(match, tuple) or len(match) < 2:
+        return False
+
+    try:
+        for step in match[1]:
+            kind = step[0]
+
+            if kind == "type":
+                return False
+
+            if kind == "action" and step[1] in ("goto", "goto_title"):
+                return False
+    except Exception:
+        return False
+
+    return True
+
+
+def _handle_partial(recognizer, state):
+    if state.fired is not None:
+        return  # this utterance was already handled; wait for its end
+
+    try:
+        partial = json.loads(recognizer.PartialResult()).get("partial", "")
+    except Exception:
+        return
+
+    partial = clean_recognized_text(partial).lower()
+
+    if not partial:
+        state.last_partial = ""
+        state.stable_count = 0
+        return
+
+    if partial == state.last_partial:
+        state.stable_count += 1
+    else:
+        state.last_partial = partial
+        state.stable_count = 1
+
+    if state.stable_count < PARTIAL_STABLE_COUNT:
+        return
+
+    if partial == state.evaluated or not recognition_enabled.is_set():
+        return
+
+    state.evaluated = partial
+
+    try:
+        match = match_command(partial)
+    except Exception:
+        return
+
+    if match is None or not is_early_command(match):
+        return
+
+    print(f"[RECOGNIZED] {partial} (early)")
+    state.fired = partial
+    execute_command(partial)
+
+
 def process_audio_queue(recognizer):
     try:
         data = audio_queue.get(timeout=0.25)
     except queue.Empty:
         return
 
+    state = _state_for(recognizer)
+
+    if (
+        USE_GRAMMAR
+        and _grammar_dirty.is_set()
+        and not state.last_partial
+        and state.fired is None
+    ):
+        # Between utterances: nothing in progress is lost.
+        _apply_grammar(recognizer, state)
+
     if recognizer.AcceptWaveform(data):
         result = json.loads(recognizer.Result())
-        recognized_text = result.get("text", "").strip()
+        recognized_text = clean_recognized_text(result.get("text", ""))
+        fired_early = state.fired
+        state.reset()
 
-        if recognized_text:
-            print(f"[RECOGNIZED] {recognized_text}")
-            execute_command(recognized_text)
+        if not recognized_text:
+            return  # silence or only out-of-grammar speech ("[unk]")
+
+        if fired_early is not None:
+            # Already executed from a partial result; do not run it twice.
+            return
+
+        print(f"[RECOGNIZED] {recognized_text}")
+        execute_command(recognized_text)
+
+    elif USE_PARTIAL_RESULTS:
+        _handle_partial(recognizer, state)
 
 
 # ============================================================
@@ -826,7 +1007,7 @@ def run_device(device, model):
 
     print(f"[AUDIO] Sample rate: {sample_rate} Hz")
 
-    recognizer = KaldiRecognizer(model, sample_rate)
+    recognizer = create_recognizer(model, sample_rate)
 
     clear_audio_queue()
 
