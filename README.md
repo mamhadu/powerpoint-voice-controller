@@ -7,15 +7,30 @@ on first run (see [Speech model](#speech-model-first-run-and-offline-use)).
 
 ## Features
 
-- Desktop GUI with a **Control** tab and a **Live Capture** tab (a live log of
-  what is heard and which commands run, with save/clear).
+- Desktop GUI with a **Control** tab, a **Live Capture** tab (a live log of
+  what is heard and which commands run, with save/clear), a **Commands** tab,
+  an **Unrecognised** tab and a **Settings** tab.
+- Slide readout while a slideshow runs ("Slide 7/24 · next: Pricing") and a
+  collapsible, scrollable **speaker notes** panel, read directly from
+  PowerPoint. The slide position also appears in the tray tooltip and in the
+  on-screen flash after a command ("Next slide · 8/24").
+- Fast, accurate recognition: the recogniser only listens for the app's own
+  vocabulary, and short commands fire as soon as they are recognised.
 - Recording-device status light: grey = no device, red = not ready,
   green = listening. The app keeps waiting for the chosen device, which suits
   Bluetooth headsets that take a moment to switch to microphone mode.
 - Tolerant phrase matching: recognition slips such as "next life" or
   "go to beginnings" still work, while ordinary sentences that merely contain
   a command are ignored.
-- Commands only run while a PowerPoint window is in the foreground.
+- While a slideshow runs, commands are sent to PowerPoint directly, so they
+  work even when another window is in front; otherwise they are sent as key
+  presses, only while PowerPoint is in the foreground.
+- **Custom commands**: your own phrases that run slideshow actions, key
+  presses or typed text.
+- **Import/export profiles** to back up settings, aliases and custom commands
+  or to move them to another computer.
+- The speech model is downloaded once on first run, with progress, cancel and
+  retry, and checked against a pinned SHA-256 checksum.
 - F8 pauses and resumes voice control.
 - Remembers your microphone and reconnects to it on launch; if it is not
   connected yet the app waits for it instead of switching to another device.
@@ -42,15 +57,67 @@ on first run (see [Speech model](#speech-model-first-run-and-offline-use)).
 | "start presentation" | Start the slideshow of the open presentation from slide 1 |
 | "end presentation" / "stop presentation" | Exit the slideshow |
 
-While a slideshow is running, commands are sent to PowerPoint directly, so they
-work even when another window has the focus. Otherwise they are sent as key
-presses, and only when PowerPoint is the foreground application.
+Filler words such as "please", "the" or "now" are ignored.
+
+**How commands reach PowerPoint:** while a slideshow is running, commands are
+sent to PowerPoint directly (COM automation), so they work even when another
+window has the focus, for example your notes or a browser on the laptop
+screen. Without a running slideshow they fall back to key presses, and only
+when the PowerPoint process is the foreground application; "go to the
+roadmap slide" needs a running slideshow. "start presentation" works while
+PowerPoint has a presentation open.
+
+The **Live Capture** log marks commands that fired early, on a partial
+result, with "(early)".
+
+## Custom commands
+
+On the **Commands** tab, **Add...** creates your own voice command:
+
+- **Spoken phrase**: what you say, for example "save file" (filler words are
+  ignored, numbers alone are not allowed). A phrase that equals a built-in
+  command replaces it.
+- **Display name** (optional): shown in the log and in the on-screen flash.
+- **Steps**, run in order. Each step is one of:
+  - a **slideshow action** (next, previous, first, last, go to slide number,
+    go to slide with a title, black, white, resume, go back, start, end);
+  - a **key or hotkey**, written like `right`, `f5`, `ctrl+s` or
+    `ctrl+shift+s` (unknown key names are reported straight away);
+  - **text to type**.
+
+  Steps can be moved up and down or removed. Slideshow actions use
+  PowerPoint directly while a slideshow runs; keys and typed text are only
+  sent while PowerPoint is the window in front.
+
+**Edit...** (or a double-click) changes a command, **Remove** deletes it.
+Commands are stored in `%APPDATA%\PowerPointVoiceController\command_map.json`
+and are added to the recogniser's vocabulary straight away. The built-in
+commands are listed below your own for reference.
+
+## Import and export profiles
+
+On the **Settings** tab, **Export profile...** saves your settings, aliases
+and custom commands to a `*.ppvc.json` file. The microphone is left out unless
+you tick **Include this computer's microphone**, since device names differ
+between computers.
+
+**Import profile...** reads such a file and asks how to apply it:
+
+- **Merge** adds the profile's aliases and commands and replaces entries with
+  the same phrase; your other aliases and commands are kept.
+- **Replace** additionally removes aliases and commands that are not in the
+  profile.
+
+The profile's settings (theme, startup and feedback options) are applied
+either way; when the profile contains a microphone you can choose whether to
+use it. A summary of what was added, replaced, removed or skipped is shown
+afterwards; invalid entries are skipped rather than failing the whole import.
 
 ## Settings
 
-Settings and aliases are stored per user in
-`%APPDATA%\PowerPointVoiceController` (`settings.json` and
-`user_aliases.json`). Everything below is on the **Settings** tab and is saved
+Settings, aliases and custom commands are stored per user in
+`%APPDATA%\PowerPointVoiceController` (`settings.json`,
+`user_aliases.json` and `command_map.json`). Everything below is on the **Settings** tab and is saved
 as soon as you change it.
 
 | Option | What it does |
@@ -62,6 +129,7 @@ as soon as you change it.
 | On-screen flash | Briefly shows the command name at the top right. It never takes focus from PowerPoint |
 | Theme | System (follows Windows), light or dark |
 | Check for updates | Looks for a newer release once at startup and shows a banner; "Check for updates now" does it on demand |
+| Profile | Export or import settings, aliases and custom commands (see above) |
 
 **Microphone:** the chosen device (name and host API) is remembered, including
 "Windows default". If it is unplugged at launch the list shows
@@ -74,7 +142,8 @@ it should trigger and press **Add alias**. Saved aliases are listed below and
 can be removed with **Remove**.
 
 **Tray:** the tray icon carries a coloured dot (grey = no device, red = not
-ready, green = listening) and a tooltip with the state. Its menu offers
+ready, green = listening) and a tooltip with the state and, during a
+slideshow, the slide position. Its menu offers
 Show/Hide window, Pause/Resume voice (same as F8), Start/Stop listening and
 Quit. F8 keeps working while the window is hidden.
 
@@ -86,7 +155,7 @@ Requires Windows and 64-bit Python 3.10+.
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-.\scripts\download_model.ps1
+.\scripts\download_model.ps1   # optional: otherwise the app downloads it
 python src\power_point_voice_gui.py
 ```
 
@@ -99,10 +168,16 @@ the speech model is not included and is downloaded on first run.
 
 ## Speech model, first run and offline use
 
-On first run the app downloads the Vosk speech model
-(`vosk-model-small-en-us-0.15`, about 40 MB) **once** from
-[alphacephei.com](https://alphacephei.com/vosk/models), checks its SHA-256
-checksum and stores it in:
+On first run the app shows a **Download the speech model** dialog: the Vosk
+speech model (`vosk-model-small-en-us-0.15`, about 40 MB) is downloaded
+**once** from [alphacephei.com](https://alphacephei.com/vosk/models). The
+dialog shows the progress in MB and can be cancelled; if the download fails
+it explains why and offers **Retry**, together with the folder for a manual
+install. Before it is installed the file is checked against a pinned SHA-256
+checksum, and leftovers of an interrupted download are removed at the next
+start. Listening does not start until the model is installed; with "Start
+listening when the app launches" on, it starts by itself right after the
+download. The model is stored in:
 
 ```
 %APPDATA%\PowerPointVoiceController\models\vosk-model-small-en-us-0.15
@@ -149,7 +224,9 @@ All dependencies and build steps are listed in
 ## Project layout
 
 ```
-src/        Application code (GUI, tray, settings and recognition engine)
+src/        Application code (GUI and its dialogs, tray, settings, PowerPoint
+            COM control, custom commands, profiles, model download and the
+            recognition engine)
 tests/      Unit tests (pytest)
 scripts/    Build and model-download helpers
 docs/       Additional documentation
@@ -178,7 +255,10 @@ New recognition variants are added to `WORD_ALIASES` in
 - **Light stays red:** the device is found but its audio stream will not
   open yet. Bluetooth headsets can take a while; save the log from the Live
   Capture tab if it never turns green.
-- **Commands ignored:** make sure the PowerPoint slideshow window is active.
+- **Commands ignored:** start the slideshow; without a running slideshow
+  commands are only sent while PowerPoint is the window in front.
+- **"Stopped - the speech model is not installed yet":** press **Start** to
+  open the download dialog again, or install the model manually (see above).
 
 ## License
 
