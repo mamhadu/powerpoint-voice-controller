@@ -566,7 +566,17 @@ class App:
                 pass
             self.pending_flash_after = None
         if name is not None and self.overlay is not None:
-            self.overlay.show(gui_logic.flash_text(name, state))
+            self.overlay.show_command(name, state,
+                                      self.settings.overlay_position)
+
+    def preview_toast(self):
+        """Show a sample command toast at the chosen overlay position
+        (Settings page preview). False before start_services()."""
+        if self.overlay is None:
+            return False
+        self.overlay.show_command("Next slide", {"slide": 4, "total": 12},
+                                  self.settings.overlay_position)
+        return True
 
     def _flash_timeout(self):
         # No fresh slide position in time: flash the name alone.
