@@ -48,6 +48,10 @@ Write-Host "[4/4] Building the executable..."
     --collect-all pyautogui `
     --collect-submodules pystray `
     --collect-all win32 `
+    --collect-data sv_ttk `
+    --hidden-import sv_ttk `
+    --hidden-import pywinstyles `
+    --collect-submodules ui `
     --hidden-import win32gui `
     --hidden-import win32timezone `
     --hidden-import pythoncom `
