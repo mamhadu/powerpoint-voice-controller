@@ -89,7 +89,7 @@ Pages are listed in `src/ui/pages/__init__.py`:
 PageSpec(key, title, icon, factory, in_nav=True, position="top")
 ```
 
-`factory` is `"ui.pages.home:HomePage"` (imported on demand) or any
+`factory` is `"ui.pages.home:HomePage"` (imported on demand; a **new** page module must also be added as `--hidden-import ui.pages.<name>` in `scripts/build.ps1`, a test checks it) or any
 `callable(parent, app)`. `position="bottom"` puts the item at the bottom of
 the sidebar (Settings). `register_page(...)` adds or replaces a spec at
 runtime. A page module may define `should_show_first(app) -> bool`; the
@@ -333,6 +333,7 @@ from ui.pages.home import HomePage
 theme.init_dpi_awareness()
 root = tk.Tk()
 app = ui_app.App(root)            # no services: no tray, no hotkey, no worker
+app.refresh_devices()             # fills app.devices (start_services does it too)
 theme.apply(root, "dark")
 page = HomePage(root, app); page.pack(fill="both", expand=True); page.show()
 app.emit("state", "listening")    # fake events
