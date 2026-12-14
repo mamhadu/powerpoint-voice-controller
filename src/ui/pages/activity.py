@@ -23,6 +23,7 @@ from tkinter import ttk
 from ui import activity_logic as logic
 from ui import components as ui
 from ui import icons
+from ui import layout
 from ui import theme
 from ui import tokens
 
@@ -90,6 +91,8 @@ class Feed(ttk.Frame, ui.Themed):
         self.width = 0
         self._hover = None
         self._fonts()
+        # Redraw at the new width once the window stops being resized.
+        self._resize = layout.Settler(self.canvas, self._set_width)
         self.canvas.bind("<Configure>", self._on_configure)
         self.canvas.bind_all("<MouseWheel>", self._on_wheel, add="+")
         self.canvas.bind("<Motion>", self._on_motion)
@@ -141,8 +144,11 @@ class Feed(ttk.Frame, ui.Themed):
             pass
 
     def _on_configure(self, event):
-        if abs(event.width - self.width) >= 2:
-            self.width = event.width
+        self._resize.push(event.width)
+
+    def _set_width(self, width):
+        if abs(width - self.width) >= 2:
+            self.width = width
             self.redraw_all()
 
     def scroll_to_top(self):

@@ -20,7 +20,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import gui_logic
-from ui import components, icons, pages, tokens
+from ui import components, icons, live_resize, pages, tokens
 from ui import theme as ui_theme
 
 WINDOW_SIZE = (1040, 720)
@@ -198,6 +198,9 @@ class Shell(ttk.Frame, components.Themed):
         self.content = content
         self.page_host = ttk.Frame(content, style="Content.TFrame")
         self.page_host.grid(row=1, column=0, sticky="nsew")
+        # Paint the page once the window stops being resized instead of
+        # on every step of the drag (see ui.live_resize).
+        self.live_resize = live_resize.LiveResize(self.root, content)
 
     # ---------------- pages ----------------
 

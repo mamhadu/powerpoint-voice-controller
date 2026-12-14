@@ -25,7 +25,8 @@ src/
     events.py                EventBus (pure)
     theme.py                 sv-ttk, Mica, fonts, ttk style names
     components.py            Page base class and reusable widgets
-    layout.py                wrap-length helpers (WrapGroup)
+    layout.py                wrap-length helpers (WrapGroup), Settler
+    live_resize.py           deferred painting while the window is resized
     shell.py                 window: sidebar + content area
     app.py                   App controller (non-visual)
     pages/
@@ -301,6 +302,24 @@ re-lays out forever (the window freezes at some widths). Use
 reserved=0)` wraps at "width minus reserved", `update(width)` from the
 `<Configure>` handler re-wraps with hysteresis (`layout.next_wraplength`:
 narrows at once, widens only after 32 px more room).
+
+### Window resizing (`ui.layout.Settler`, `ui.live_resize`)
+
+Every Tk widget is a native window on Windows, and resizing the main window
+used to repaint each page about four times per step (0.6-1.4 s per step of
+a drag). Two things keep it fast:
+
+- `ui.live_resize.LiveResize` (set up by the shell) switches painting of the
+  content area off (`WM_SETREDRAW`) while the window size changes and
+  repaints it once, `RESIZE_SETTLE_MS + 80` ms after the last change. The
+  sidebar stays live; moving the window does nothing.
+- `ScrollFrame` and the Activity feed re-flow their content to the new width
+  through `layout.Settler`: the first width applies at once, a burst of
+  changes is applied once, `RESIZE_SETTLE_MS` (120 ms) after the last one.
+
+A page with its own canvas or width-dependent drawing should do the same:
+`settle = layout.Settler(widget, apply_width)` and
+`widget.bind("<Configure>", lambda e: settle.push(e.width), add="+")`.
 
 New reusable widgets: subclass `components.Themed`, call
 `self._register_theme()` in `__init__` and implement `on_theme_changed()`.

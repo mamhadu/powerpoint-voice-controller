@@ -33,6 +33,7 @@ from tkinter import ttk
 
 import gui_logic
 from ui import icons
+from ui import layout
 from ui import theme as ui_theme
 from ui import tokens
 
@@ -223,6 +224,10 @@ class ScrollFrame(ttk.Frame, Themed):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
         self.body.bind("<Configure>", self._on_body)
+        # Re-flow the content once the window stops being resized (see
+        # layout.RESIZE_SETTLE_MS): re-laying out every widget on every
+        # step of a drag made resizing take ~1 s per step.
+        self._width = layout.Settler(self, self._set_body_width)
         self.canvas.bind("<Configure>", self._on_canvas)
         self.bind_all_wheel()
         self._register_theme()
@@ -234,7 +239,10 @@ class ScrollFrame(ttk.Frame, Themed):
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
 
     def _on_canvas(self, event):
-        self.canvas.itemconfigure(self._window, width=event.width)
+        self._width.push(event.width)
+
+    def _set_body_width(self, width):
+        self.canvas.itemconfigure(self._window, width=width)
 
     def bind_all_wheel(self):
         def wheel(event):

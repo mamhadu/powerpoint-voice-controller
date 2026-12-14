@@ -23,6 +23,73 @@ def next_wraplength(current, available, slack=32, minimum=120):
     return current
 
 
+# Live window resizing: on Windows every Tk widget is a native window and
+# moving/resizing one costs ~1.5-2 ms, so re-flowing a page of 100-400
+# widgets takes 0.3-1 s. Pages therefore keep their content width while the
+# window is being dragged and re-flow once it has been still this long.
+RESIZE_SETTLE_MS = 120
+
+
+class Settler:
+    """Run FUNC(value) once VALUE has stopped changing for SETTLE_MS.
+
+        settle = Settler(widget, self._apply_width)
+        canvas.bind("<Configure>", lambda e: settle.push(e.width))
+
+    The first value is applied at once (no delay when a page first
+    appears); later ones are coalesced: a burst of pushes (dragging the
+    window edge) leads to one call with the last value. Pushing the value
+    that was applied last cancels a pending call. Safe after the widget
+    was destroyed.
+    """
+
+    def __init__(self, widget, func, settle_ms=None):
+        self.widget = widget
+        self.func = func
+        self.settle_ms = RESIZE_SETTLE_MS if settle_ms is None else settle_ms
+        self.applied = None
+        self.pending = None
+        self._job = None
+
+    def push(self, value):
+        if self.applied is None and self._job is None:
+            self._apply(value)
+            return
+        self.pending = value
+        self._cancel()
+        if value == self.applied:
+            return
+        try:
+            self._job = self.widget.after(self.settle_ms, self._fire)
+        except Exception:          # tk.TclError: widget destroyed
+            self._job = None
+
+    def flush(self):
+        """Apply a pending value now."""
+        if self._job is not None:
+            self._cancel()
+            self._apply(self.pending)
+
+    def _fire(self):
+        self._job = None
+        self._apply(self.pending)
+
+    def _apply(self, value):
+        self.applied = value
+        try:
+            self.func(value)
+        except Exception:          # tk.TclError: widget destroyed
+            pass
+
+    def _cancel(self):
+        if self._job is not None:
+            try:
+                self.widget.after_cancel(self._job)
+            except Exception:
+                pass
+            self._job = None
+
+
 def _exists(widget):
     try:
         return bool(widget.winfo_exists())
