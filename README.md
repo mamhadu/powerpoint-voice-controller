@@ -2,7 +2,8 @@
 
 Control a PowerPoint slideshow with your voice on Windows. Speech recognition
 runs **offline** using [Vosk](https://alphacephei.com/vosk/), so nothing you
-say leaves your computer.
+say leaves your computer. The only download is the speech model itself, once,
+on first run (see [Speech model](#speech-model-first-run-and-offline-use)).
 
 ## Features
 
@@ -87,7 +88,33 @@ python src\power_point_voice_gui.py
 
 Ready-made executables are published on the
 [Releases page](../../releases). Each release has generated release notes
-describing every change and new feature.
+describing every change and new feature. The release is a single small exe;
+the speech model is not included and is downloaded on first run.
+
+## Speech model, first run and offline use
+
+On first run the app downloads the Vosk speech model
+(`vosk-model-small-en-us-0.15`, about 40 MB) **once** from
+[alphacephei.com](https://alphacephei.com/vosk/models), checks its SHA-256
+checksum and stores it in:
+
+```
+%APPDATA%\PowerPointVoiceController\models\vosk-model-small-en-us-0.15
+```
+
+After that the app works completely offline. The download sends no personal
+data, only a plain request for the model file.
+
+**Machine without internet:** download
+[vosk-model-small-en-us-0.15.zip](https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip)
+on another computer, copy it over and extract it into
+`%APPDATA%\PowerPointVoiceController\models`, so that the folder above
+contains `am\final.mdl` and `conf\model.conf`. The app finds it there on the
+next start. Optionally compare the zip's SHA-256 (`Get-FileHash <zip>`) with
+`MODEL_SHA256` in [src/model_manager.py](src/model_manager.py).
+
+When running from source, a model in the repository's `models` folder (from
+`scripts\download_model.ps1`) is used first.
 
 ## Windows security notice
 
@@ -108,8 +135,9 @@ describing every change and new feature.
 .\scripts\build_exe.bat
 ```
 
-The result is `dist\PowerPointVoiceController.exe` with the speech model
-bundled. All dependencies and build steps are listed in
+The result is `dist\PowerPointVoiceController.exe`. The speech model is not
+bundled (the exe downloads it on first run), so the build does not need it.
+All dependencies and build steps are listed in
 [requirements.txt](requirements.txt) and [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Project layout
@@ -119,7 +147,7 @@ src/        Application code (GUI, tray, settings and recognition engine)
 tests/      Unit tests (pytest)
 scripts/    Build and model-download helpers
 docs/       Additional documentation
-models/     Vosk models (downloaded, not tracked in git)
+models/     Vosk model for running from source (downloaded, not tracked in git)
 ```
 
 ## Development and releases
