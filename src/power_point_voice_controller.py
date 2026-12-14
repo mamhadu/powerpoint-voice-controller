@@ -11,11 +11,12 @@ from pathlib import Path
 
 import sounddevice as sd
 import pyautogui
-import win32gui
 from pynput import keyboard
 from vosk import Model, KaldiRecognizer
 
+import actions
 import model_manager
+import powerpoint
 import user_aliases
 
 
@@ -414,51 +415,39 @@ def create_audio_stream(device, sample_rate):
 # ============================================================
 
 def is_powerpoint_foreground():
-    try:
-        hwnd = win32gui.GetForegroundWindow()
-
-        if not hwnd:
-            return False
-
-        title = win32gui.GetWindowText(hwnd)
-
-        return "powerpoint" in title.lower()
-
-    except Exception:
-        return False
+    """True when the foreground window belongs to POWERPNT.EXE."""
+    return powerpoint.is_powerpoint_foreground()
 
 
 # ============================================================
 # TOLERANT COMMAND MATCHING
 # ============================================================
 
-# A command action is a tuple of steps: ("press", key) presses a key,
-# ("type", text) types text.
-PRESS_RIGHT = (("press", "right"),)
-PRESS_LEFT = (("press", "left"),)
-PRESS_HOME = (("press", "home"),)
-PRESS_END = (("press", "end"),)
-PRESS_ESC = (("press", "esc"),)
-PRESS_F5 = (("press", "f5"),)
-PRESS_B = (("press", "b"),)
+# A command produces a tuple of steps in the format of actions.py.
+def _act(name, arg=None):
+    return (actions.action(name, arg),)
+
 
 CMD_BLACK = "Black screen"
+CMD_WHITE = "White screen"
 CMD_RESUME = "Resume"
 
 # (phrase, command name, steps). Phrases are matched after filler
 # words are removed, so "go to the beginning" == "go to beginning".
 # The first phrase listed for a command is its canonical phrase.
 COMMANDS = (
-    ("next slide", "Next slide", PRESS_RIGHT),
-    ("previous slide", "Previous slide", PRESS_LEFT),
-    ("first slide", "First slide", PRESS_HOME),
-    ("last slide", "Last slide", PRESS_END),
-    ("go to beginning", "Go to beginning", PRESS_HOME),
-    ("black screen", CMD_BLACK, PRESS_B),
-    ("resume", CMD_RESUME, PRESS_B),
-    ("start presentation", "Start presentation", PRESS_F5),
-    ("end presentation", "End presentation", PRESS_ESC),
-    ("stop presentation", "End presentation", PRESS_ESC),
+    ("next slide", "Next slide", _act(actions.NEXT)),
+    ("previous slide", "Previous slide", _act(actions.PREVIOUS)),
+    ("first slide", "First slide", _act(actions.FIRST)),
+    ("last slide", "Last slide", _act(actions.LAST)),
+    ("go to beginning", "Go to beginning", _act(actions.FIRST)),
+    ("black screen", CMD_BLACK, _act(actions.BLACK)),
+    ("white screen", CMD_WHITE, _act(actions.WHITE)),
+    ("resume", CMD_RESUME, _act(actions.RESUME)),
+    ("go back", "Go back", _act(actions.BACK)),
+    ("start presentation", "Start presentation", _act(actions.START)),
+    ("end presentation", "End presentation", _act(actions.END)),
+    ("stop presentation", "End presentation", _act(actions.END)),
 )
 
 # Words ignored when matching (politeness / articles).
@@ -472,8 +461,10 @@ WORD_ALIASES = {
     "beginning": {"beginnings", "beginning's", "begining"},
     "presentation": {"presentations", "presentation's"},
     "black": {"blank", "blacks"},
+    "white": {"whites", "wight"},
     "screen": {"screens"},
     "first": {"fist"},
+    "back": {"bach"},
 }
 
 # Fuzzy (similarity) matching is only allowed for longer words;
@@ -490,6 +481,9 @@ GOTO_SLIDE_PREFIX = ("go", "to")
 GOTO_SLIDE_WORDS = {"slide", "slides"}
 MAX_SLIDE_NUMBER = 999
 
+# "go to [the] <title> slide": at most this many title words.
+MAX_TITLE_WORDS = 8
+
 _UNITS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
     "seven": 7, "eight": 8, "nine": 9,
@@ -505,6 +499,74 @@ _TENS = {
 }
 # Vosk homophones of number words, only trusted as the last number word.
 _HOMOPHONES = {"to": 2, "too": 2, "for": 4, "won": 1, "ate": 8}
+
+# Extra matchers (e.g. the custom command map): fn(text) -> (name, steps)
+# or None. Consulted after user aliases, before the built-in commands.
+_extra_matchers = []
+_matchers_lock = threading.Lock()
+
+
+def register_matcher(matcher):
+    """Add an extra matcher fn(text) -> (name, steps) | None."""
+    with _matchers_lock:
+        if matcher not in _extra_matchers:
+            _extra_matchers.append(matcher)
+
+
+def unregister_matcher(matcher):
+    with _matchers_lock:
+        if matcher in _extra_matchers:
+            _extra_matchers.remove(matcher)
+
+
+def _valid_match(result):
+    """Return (name, steps-tuple) if RESULT is a well-formed match, else None."""
+    try:
+        name, steps = result
+    except (TypeError, ValueError):
+        return None
+
+    if not isinstance(name, str) or not name.strip():
+        return None
+
+    if not isinstance(steps, (tuple, list)) or not steps:
+        return None
+
+    if not all(actions.is_valid_step(step) for step in steps):
+        return None
+
+    return name, tuple(_freeze_step(step) for step in steps)
+
+
+def _freeze_step(step):
+    """Turn a (possibly list based) step into nested tuples."""
+    return tuple(
+        tuple(part) if isinstance(part, list) else part for part in step
+    )
+
+
+def _match_extra(text):
+    with _matchers_lock:
+        matchers = list(_extra_matchers)
+
+    for matcher in matchers:
+        try:
+            result = matcher(text)
+        except Exception as error:
+            print(f"[MATCHER] {error}")
+            continue
+
+        if result is None:
+            continue
+
+        valid = _valid_match(result)
+
+        if valid is not None:
+            return valid
+
+        print(f"[MATCHER] Ignoring invalid result: {result!r}")
+
+    return None
 
 
 def command_choices():
@@ -621,10 +683,40 @@ def match_slide_number(heard):
     if number is None:
         return None
 
-    return (
-        f"Go to slide {number}",
-        (("type", str(number)), ("press", "enter")),
-    )
+    return f"Go to slide {number}", _act(actions.GOTO, number)
+
+
+def match_slide_title(heard):
+    """Match "go to [the] <title> slide" -> (name, steps) or None.
+
+    "go to the last slide" style phrases resolve to the built-in command;
+    numbers are never treated as titles.
+    """
+    if len(heard) < 4 or tuple(heard[:2]) != GOTO_SLIDE_PREFIX:
+        return None
+
+    last = heard[-1]
+
+    if last not in GOTO_SLIDE_WORDS and not word_matches(last, "slide"):
+        return None
+
+    middle = heard[2:-1]
+
+    if not middle or len(middle) > MAX_TITLE_WORDS:
+        return None
+
+    if parse_number(middle) is not None or all(w.isdigit() for w in middle):
+        return None
+
+    for phrase, _name, _steps in COMMANDS:
+        if phrase.endswith(" slide"):
+            builtin = _match_phrase(middle + ["slide"], phrase)
+
+            if builtin is not None:
+                return builtin
+
+    title = " ".join(middle)
+    return f'Go to slide "{title}"', _act(actions.GOTO_TITLE, title)
 
 
 def _match_phrase(heard, wanted):
@@ -655,11 +747,13 @@ def match_command(text):
     """
     Return (command_name, steps) for the utterance, or None.
 
-    steps is a tuple of ("press", key) / ("type", text) actions.
-    User aliases are consulted first (exact match on the filler-stripped
-    words). Otherwise every word of a command phrase must be matched in
-    order and contiguously, allowing known recognition variants, and the
-    utterance may contain at most MAX_EXTRA_WORDS other words.
+    steps is a tuple of steps in the actions.py format. Order:
+    user aliases (exact match on the filler-stripped words), extra
+    matchers (register_matcher), slide numbers, built-in commands, then
+    "go to <title> slide". For built-in commands every word of a phrase
+    must be matched in order and contiguously, allowing known recognition
+    variants, and the utterance may contain at most MAX_EXTRA_WORDS other
+    words.
     """
 
     heard = tokenize(text)
@@ -675,12 +769,22 @@ def match_command(text):
         if aliased is not None:
             return aliased
 
+    extra = _match_extra(text)
+
+    if extra is not None:
+        return extra
+
     numbered = match_slide_number(heard)
 
     if numbered is not None:
         return numbered
 
-    return _match_phrase(heard, None)
+    builtin = _match_phrase(heard, None)
+
+    if builtin is not None:
+        return builtin
+
+    return match_slide_title(heard)
 
 
 # ============================================================
@@ -692,8 +796,40 @@ def match_command(text):
 on_command = None    # callable(name: str)
 on_unmatched = None  # callable(text: str)
 
-# True while this app has put the slideshow on a black screen.
+# Screen state set by this app (used by the key fallback, where "b" and
+# "w" toggle, and by "resume").
 black_screen_active = False
+white_screen_active = False
+
+# Key fallback slide tracking: the slide we believe is showing (None when
+# unknown) and the slides we jumped from, for "go back".
+_key_position = None
+_key_history = []
+
+# Action name -> powerpoint.py function name.
+_COM_FUNCTIONS = {
+    actions.NEXT: "next_slide",
+    actions.PREVIOUS: "previous_slide",
+    actions.FIRST: "first_slide",
+    actions.LAST: "last_slide",
+    actions.GOTO: "goto_slide",
+    actions.GOTO_TITLE: "goto_title",
+    actions.BLACK: "black",
+    actions.WHITE: "white",
+    actions.RESUME: "resume",
+    actions.BACK: "back",
+    actions.START: "start",
+    actions.END: "end",
+}
+
+_SIMPLE_KEYS = {
+    actions.NEXT: "right",
+    actions.PREVIOUS: "left",
+    actions.FIRST: "home",
+    actions.LAST: "end",
+    actions.START: "f5",
+    actions.END: "esc",
+}
 
 
 def _call_hook(hook, argument):
@@ -712,16 +848,189 @@ def _fire_hook(hook, argument):
     ).start()
 
 
-def _run_steps(steps):
-    for kind, value in steps:
-        if kind == "press":
-            pyautogui.press(value)
-        elif kind == "type":
-            pyautogui.typewrite(value, interval=0.05)
+def _set_screen(black=False, white=False):
+    global black_screen_active, white_screen_active
+    black_screen_active = black
+    white_screen_active = white
+
+
+def _type_slide_number(number):
+    pyautogui.typewrite(str(number), interval=0.05)
+    pyautogui.press("enter")
+
+
+def _key_jump(target):
+    """Record a key-fallback jump from the current slide to TARGET."""
+    global _key_position
+
+    if _key_position is not None and _key_position != target:
+        _key_history.append(_key_position)
+        del _key_history[:-50]
+
+    _key_position = target
+
+
+def _run_key_action(name, arg):
+    """Key-press fallback for an action. Returns True if keys were sent."""
+    global _key_position
+
+    if name == actions.BLACK:
+        if black_screen_active:
+            return False
+        if white_screen_active:
+            pyautogui.press("w")
+        pyautogui.press("b")
+        _set_screen(black=True)
+        return True
+
+    if name == actions.WHITE:
+        if white_screen_active:
+            return False
+        if black_screen_active:
+            pyautogui.press("b")
+        pyautogui.press("w")
+        _set_screen(white=True)
+        return True
+
+    if name == actions.RESUME:
+        if black_screen_active:
+            pyautogui.press("b")
+        elif white_screen_active:
+            pyautogui.press("w")
+        else:
+            return False
+        _set_screen()
+        return True
+
+    if name == actions.GOTO_TITLE:
+        return False  # needs the slide titles, only possible through COM
+
+    if name == actions.BACK:
+        if not _key_history:
+            return False
+        target = _key_history.pop()
+        _type_slide_number(target)
+        _key_position = target
+        _set_screen()
+        return True
+
+    if name == actions.GOTO:
+        try:
+            number = int(arg)
+        except (TypeError, ValueError):
+            return False
+        _type_slide_number(number)
+        _key_jump(number)
+        _set_screen()
+        return True
+
+    key = _SIMPLE_KEYS.get(name)
+
+    if key is None:
+        return False
+
+    pyautogui.press(key)
+    _set_screen()
+
+    if name == actions.NEXT and _key_position is not None:
+        _key_position += 1
+    elif name == actions.PREVIOUS and _key_position is not None:
+        _key_position = max(1, _key_position - 1)
+    elif name == actions.FIRST:
+        _key_jump(1)
+    elif name == actions.LAST:
+        _key_jump(None)
+    elif name in (actions.START, actions.END):
+        _key_history.clear()
+        _key_position = 1 if name == actions.START else None
+
+    return True
+
+
+def _run_com_action(name, arg):
+    """Run an action through PowerPoint COM. Returns True on success."""
+    function = getattr(powerpoint, _COM_FUNCTIONS[name])
+
+    if name in actions.ACTIONS_WITH_ARG:
+        done = bool(function(arg))
+    else:
+        done = bool(function())
+
+    if done:
+        if name == actions.BLACK:
+            _set_screen(black=True)
+        elif name == actions.WHITE:
+            _set_screen(white=True)
+        else:
+            _set_screen()
+
+    return done
+
+
+def run_action(name, arg=None):
+    """
+    Execute one semantic action. Returns True if something was done.
+
+    Uses PowerPoint COM when a slideshow is running (START: when no show
+    runs and PowerPoint has a presentation open). Otherwise falls back to
+    key presses, but only when PowerPoint is the foreground process.
+    """
+    if name not in _COM_FUNCTIONS:
+        return False
+
+    if name == actions.START:
+        use_com = (
+            not powerpoint.slideshow_running()
+            and powerpoint.has_presentation()
+        )
+    else:
+        use_com = powerpoint.slideshow_running()
+
+    if use_com:
+        return _run_com_action(name, arg)
+
+    if not is_powerpoint_foreground():
+        return False
+
+    return _run_key_action(name, arg)
+
+
+def execute_steps(steps):
+    """Run a tuple of steps (actions.py format); True if any step ran."""
+    executed = False
+
+    for step in steps:
+        if not actions.is_valid_step(step):
+            print(f"[COMMAND] Ignoring invalid step: {step!r}")
+            continue
+
+        kind = step[0]
+
+        try:
+            if kind == "action":
+                executed = run_action(step[1], step[2]) or executed
+                continue
+
+            if not is_powerpoint_foreground():
+                continue
+
+            if kind == "press":
+                pyautogui.press(step[1])
+            elif kind == "hotkey":
+                pyautogui.hotkey(*step[1])
+            elif kind == "type":
+                pyautogui.typewrite(step[1], interval=0.05)
+
+            executed = True
+
+        except Exception as error:
+            print(f"[COMMAND] Step {step!r} failed: {error}")
+
+    return executed
 
 
 def execute_command(text):
-    global last_command_time, black_screen_active
+    global last_command_time
 
     text = text.lower().strip()
 
@@ -734,9 +1043,6 @@ def execute_command(text):
         _fire_hook(on_unmatched, text)
         return
 
-    if not is_powerpoint_foreground():
-        return
-
     now = time.monotonic()
 
     if now - last_command_time < COMMAND_COOLDOWN:
@@ -744,17 +1050,11 @@ def execute_command(text):
 
     command, steps = match
 
-    # "b" toggles the black screen, so only send it when it matters.
-    if command == CMD_RESUME and not black_screen_active:
-        return
-
-    if command == CMD_BLACK and black_screen_active:
+    if not execute_steps(steps):
         return
 
     print(f"[COMMAND] {command}")
-    _run_steps(steps)
     last_command_time = now
-    black_screen_active = command == CMD_BLACK
     _fire_hook(on_command, command)
 
 

@@ -35,10 +35,16 @@ on first run (see [Speech model](#speech-model-first-run-and-offline-use)).
 | "go to the beginning" | First slide |
 | "first slide" / "last slide" | Jump to the first / last slide |
 | "go to slide five" / "slide twenty one" / "slide 7" (1 to 999) | Jump to that slide number |
-| "black screen" | Black out the screen |
-| "resume" | Leave the black screen (only after "black screen") |
-| "start presentation" | Start the slideshow (F5) |
+| "go to the roadmap slide" | Jump to the slide whose title best matches "roadmap" (needs a running slideshow) |
+| "go back" | Return to the slide you jumped from |
+| "black screen" / "white screen" | Black or white out the screen |
+| "resume" | Leave the black or white screen |
+| "start presentation" | Start the slideshow of the open presentation from slide 1 |
 | "end presentation" / "stop presentation" | Exit the slideshow |
+
+While a slideshow is running, commands are sent to PowerPoint directly, so they
+work even when another window has the focus. Otherwise they are sent as key
+presses, and only when PowerPoint is the foreground application.
 
 ## Settings
 
