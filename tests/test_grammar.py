@@ -23,10 +23,13 @@ def test_contains_builtin_command_phrases_and_words():
         assert word in words
 
 
-def test_contains_filler_words_and_alias_variants():
+def test_contains_filler_words_but_not_mishearing_variants():
     words = _words(grammar.build_grammar())
     assert "please" in words
-    assert "life" in words  # WORD_ALIASES variant of "slide"
+    assert "slide" in words
+    # WORD_ALIASES variants of "slide" must not be offered to the decoder.
+    assert "life" not in words
+    assert "flight" not in words
 
 
 def test_contains_number_words_and_homophones():

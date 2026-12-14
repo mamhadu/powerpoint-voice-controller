@@ -85,11 +85,13 @@ def _engine_phrases():
         except Exception:
             pass
 
+    # Only the canonical words of WORD_ALIASES belong in the grammar. Their
+    # mis-hearing variants ("life", "flight", ...) exist to rescue free-form
+    # recognition; adding them to a restricted grammar would let the decoder
+    # pick them instead of being forced onto the real command word.
     aliases = getattr(engine, "WORD_ALIASES", {})
     try:
-        for word, variants in aliases.items():
-            phrases.append(str(word))
-            phrases.extend(str(v) for v in variants)
+        phrases.extend(str(word) for word in aliases)
     except Exception:
         pass
 
