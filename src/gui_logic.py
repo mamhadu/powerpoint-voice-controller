@@ -3,20 +3,24 @@
 Nothing here imports tkinter, the engine, a sound card or the network, so
 the logic can be tested anywhere.
 """
+import datetime
 import math
 import sys
 import threading
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from ui import tokens
+
 # ------------------------------------------------------------
-# Status colours (indicator light, tray icon dot)
+# Status colours (tray icon dot; theme independent, see ui/tokens.py)
 # ------------------------------------------------------------
 
-COLOR_GREY = "#9a9a9a"
-COLOR_RED = "#e03b3b"
-COLOR_GREEN = "#2fb344"
-COLOR_AMBER = "#f0a020"
+COLOR_GREY = tokens.STATUS_SOLID["idle"].lower()
+COLOR_RED = tokens.STATUS_SOLID["error"].lower()
+COLOR_GREEN = tokens.STATUS_SOLID["listening"].lower()
+COLOR_AMBER = tokens.STATUS_SOLID["paused"].lower()
 
 # Same string values as the engine's AUDIO_* constants.
 STATE_NONE = "none"
@@ -49,6 +53,56 @@ def status_text(running, audio_state):
 def tray_status_color(running, audio_state):
     """Colour of the dot overlaid on the tray icon (same as the light)."""
     return status_color(running, audio_state)
+
+
+# ------------------------------------------------------------
+# Application state (one word used by the UI, the tray and the tokens)
+# ------------------------------------------------------------
+
+APP_LISTENING = "listening"        # running, device ready, voice enabled
+APP_PAUSED = "paused"              # running, device ready, voice paused (F8)
+APP_STARTING = "starting"          # start requested, worker not up yet
+APP_NO_DEVICE = "no_device"        # running, waiting for the microphone
+APP_NOT_READY = "not_ready"        # running, device present but not ready
+APP_STOPPED = "stopped"            # not running
+APP_MODEL_MISSING = "model_missing"  # not running, speech model missing
+
+APP_STATES = (APP_LISTENING, APP_PAUSED, APP_STARTING, APP_NO_DEVICE,
+              APP_NOT_READY, APP_STOPPED, APP_MODEL_MISSING)
+
+APP_STATE_TEXT = {
+    APP_LISTENING: "Listening",
+    APP_PAUSED: "Paused (F8 to resume)",
+    APP_STARTING: "Starting...",
+    APP_NO_DEVICE: "Waiting for the microphone",
+    APP_NOT_READY: "Microphone not ready",
+    APP_STOPPED: "Stopped",
+    APP_MODEL_MISSING: "Speech model not installed",
+}
+
+
+def app_state(running, audio_state, voice_enabled, model_missing=False,
+              starting=False):
+    """Collapse the engine flags into one APP_* state."""
+    if not running:
+        if starting:
+            return APP_STARTING
+        return APP_MODEL_MISSING if model_missing else APP_STOPPED
+    if audio_state == STATE_READY:
+        return APP_LISTENING if voice_enabled else APP_PAUSED
+    if audio_state == STATE_NOT_READY:
+        return APP_NOT_READY
+    return APP_NO_DEVICE
+
+
+def app_state_text(state):
+    return APP_STATE_TEXT.get(state, str(state).replace("_", " ").capitalize())
+
+
+def app_state_tray_color(state):
+    """Vivid tray dot colour of an APP_* state (see tokens.STATUS_SOLID)."""
+    key = tokens.STATE_COLOR_KEYS.get(state, "idle")
+    return tokens.STATUS_SOLID[key].lower()
 
 
 def tray_tooltip(app_name, version, running, recognition_enabled, audio_state,
@@ -314,6 +368,199 @@ def split_early(text):
     if text.endswith(EARLY_SUFFIX):
         return text[:-len(EARLY_SUFFIX)].rstrip(), True
     return text, False
+
+
+# ------------------------------------------------------------
+# Activity feed: one record per utterance, built from the engine's log
+# lines ([RECOGNIZED] / [CONTROL] / [COMMAND]) and its on_unmatched hook.
+# ------------------------------------------------------------
+
+LOG_RECOGNIZED = "[RECOGNIZED]"
+LOG_COMMAND = "[COMMAND]"
+LOG_CONTROL = "[CONTROL]"
+
+# [COMMAND] lines that report a failed step rather than a matched command.
+_COMMAND_NOISE = ("Ignoring invalid step", "Step ")
+
+ACTIVITY_PENDING = "pending"            # heard, outcome not known yet
+ACTIVITY_MATCHED = "matched"            # a command ran
+ACTIVITY_UNRECOGNISED = "unrecognised"  # no command matches the phrase
+ACTIVITY_IGNORED = "ignored"            # matched nothing that ran (paused,
+                                        # cooldown, PowerPoint not in front)
+
+
+def log_tag(line):
+    """Colour tag of a log line: recognized(_early) | command | error | info."""
+    if line.startswith(LOG_RECOGNIZED):
+        _text, early = split_early(line[len(LOG_RECOGNIZED):])
+        return "recognized_early" if early else "recognized"
+    if line.startswith(LOG_COMMAND):
+        return "command"
+    if "ERROR" in line:
+        return "error"
+    return "info"
+
+
+def _same_phrase(a, b):
+    return " ".join(str(a or "").lower().split()) == \
+        " ".join(str(b or "").lower().split())
+
+
+@dataclass
+class ActivityRecord:
+    id: int
+    time: float                 # time.time() when it was heard
+    heard: str                  # recognised text (without "(early)")
+    early: bool = False         # fired on a partial result
+    command: str = None         # matched command name, None if none ran
+    status: str = ACTIVITY_PENDING
+    routes: list = field(default_factory=list)   # "[CONTROL]" details
+    note: str = ""              # why it was ignored, e.g. "Voice paused"
+    paused: bool = False        # voice was paused (F8) when it was heard
+
+    @property
+    def stamp(self):
+        return datetime.datetime.fromtimestamp(self.time).strftime("%H:%M:%S")
+
+    @property
+    def understood(self):
+        return self.status == ACTIVITY_MATCHED
+
+    def result_text(self):
+        """Short outcome for a feed row."""
+        if self.status == ACTIVITY_MATCHED:
+            return self.command or "Command"
+        if self.status == ACTIVITY_UNRECOGNISED:
+            return "Not understood"
+        if self.status == ACTIVITY_IGNORED:
+            return self.note or "No action"
+        return "..."
+
+
+class ActivityLog:
+    """Utterance records, oldest first (used on the Tk thread only)."""
+
+    PENDING_TIMEOUT = 3.0
+    MAX_RECORDS = 500
+
+    def __init__(self, clock=None, max_records=MAX_RECORDS):
+        self.clock = clock or time.time
+        self.max_records = max_records
+        self._records = []
+        self._next_id = 1
+        self.unread_unrecognised = 0
+
+    # -------- queries --------
+
+    def records(self):
+        return list(self._records)
+
+    def __len__(self):
+        return len(self._records)
+
+    def get(self, record_id):
+        for record in self._records:
+            if record.id == record_id:
+                return record
+        return None
+
+    def unrecognised(self):
+        return [r for r in self._records if r.status == ACTIVITY_UNRECOGNISED]
+
+    # -------- building --------
+
+    def _new(self, heard, early=False, paused=False):
+        record = ActivityRecord(self._next_id, self.clock(), heard, early,
+                                paused=paused)
+        self._next_id += 1
+        self._records.append(record)
+        if len(self._records) > self.max_records:
+            del self._records[:len(self._records) - self.max_records]
+        return record
+
+    def _latest_pending(self):
+        for record in reversed(self._records):
+            if record.status == ACTIVITY_PENDING:
+                return record
+        return None
+
+    def _close(self, record):
+        record.status = ACTIVITY_IGNORED
+        record.note = "Voice paused" if record.paused else "No action"
+
+    def feed_line(self, line, voice_enabled=True):
+        """Process one engine log line. Returns the records that were
+        created or changed (possibly empty)."""
+        line = str(line or "")
+        changed = []
+
+        if line.startswith(LOG_RECOGNIZED):
+            heard, early = split_early(line[len(LOG_RECOGNIZED):])
+            if not heard:
+                return changed
+            previous = self._latest_pending()
+            if previous is not None:
+                self._close(previous)
+                changed.append(previous)
+            changed.append(self._new(heard, early, paused=not voice_enabled))
+            return changed
+
+        if line.startswith(LOG_CONTROL):
+            record = self._latest_pending()
+            if record is not None:
+                record.routes.append(line[len(LOG_CONTROL):].strip())
+                changed.append(record)
+            return changed
+
+        if line.startswith(LOG_COMMAND):
+            name = line[len(LOG_COMMAND):].strip()
+            if not name or name.startswith(_COMMAND_NOISE):
+                return changed
+            record = self._latest_pending() or self._new("")
+            record.command = name
+            record.status = ACTIVITY_MATCHED
+            changed.append(record)
+        return changed
+
+    def mark_unmatched(self, text):
+        """The engine found no command for TEXT. Returns the record."""
+        # The hook arrives through another queue than the log line, so the
+        # record may already have been closed by the next utterance.
+        record = None
+        for candidate in reversed(self._records):
+            if (candidate.status in (ACTIVITY_PENDING, ACTIVITY_IGNORED)
+                    and _same_phrase(candidate.heard, text)):
+                record = candidate
+                break
+        if record is None:
+            record = self._new(str(text or "").strip())
+        record.status = ACTIVITY_UNRECOGNISED
+        self.unread_unrecognised += 1
+        return record
+
+    def expire(self, now=None):
+        """Close pending records older than PENDING_TIMEOUT ("No action").
+        Returns the closed records."""
+        now = self.clock() if now is None else now
+        closed = []
+        for record in self._records:
+            if (record.status == ACTIVITY_PENDING
+                    and now - record.time >= self.PENDING_TIMEOUT):
+                self._close(record)
+                closed.append(record)
+        return closed
+
+    def mark_seen(self):
+        self.unread_unrecognised = 0
+
+    def remove(self, record_id):
+        before = len(self._records)
+        self._records = [r for r in self._records if r.id != record_id]
+        return len(self._records) != before
+
+    def clear(self):
+        self._records.clear()
+        self.unread_unrecognised = 0
 
 
 # ------------------------------------------------------------

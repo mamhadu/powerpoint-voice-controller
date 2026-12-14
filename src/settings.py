@@ -8,6 +8,14 @@ from app_paths import app_data_dir
 
 SETTINGS_FILE = "settings.json"
 THEMES = ("system", "light", "dark")
+OVERLAY_POSITIONS = ("top-right", "top-left", "top-center", "bottom-right",
+                     "bottom-left", "bottom-center")
+
+# String settings restricted to a fixed set of values.
+CHOICES = {
+    "theme": THEMES,
+    "overlay_position": OVERLAY_POSITIONS,
+}
 
 
 @dataclass
@@ -21,6 +29,10 @@ class Settings:
     sound_enabled: bool = True
     flash_enabled: bool = True
     check_updates: bool = True
+    # Redesigned UI (ui/ package)
+    onboarding_done: bool = False     # first-run onboarding completed
+    overlay_position: str = "top-right"
+    show_notes: bool = True           # speaker notes on the Home page
 
 
 def settings_path():
@@ -33,7 +45,7 @@ def _valid(name, default, value):
     if isinstance(default, str):
         if not isinstance(value, str):
             return False
-        return value in THEMES if name == "theme" else True
+        return value in CHOICES[name] if name in CHOICES else True
     return False
 
 
