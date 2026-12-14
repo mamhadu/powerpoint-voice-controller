@@ -613,7 +613,7 @@ class ActivityPage(ui.Page):
         self.clear_button = ui.IconButton(head, "clear", text="Clear",
                                           command=self._clear)
         self.clear_button.pack(side="right")
-        self.log_button = ui.IconButton(head, "text", text="Raw log",
+        self.log_button = ui.IconButton(head, "document", text="Raw log",
                                         command=self.toggle_log)
         self.log_button.pack(side="right", padx=(0, px(8)))
 

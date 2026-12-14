@@ -165,7 +165,9 @@ class HomePage(ui.Page):
                                         command=self._primary_clicked,
                                         icon="mic", hint="")
         self.primary.pack(side="left")
-        self.stop_button = ui.IconButton(buttons, "stop", text="Stop",
+        # "mic_off" reads as "stop listening"; the square "stop" glyph
+        # looked like a checkbox next to the big button.
+        self.stop_button = ui.IconButton(buttons, "mic_off", text="Stop",
                                          command=self.app.stop,
                                          surface="card")
         self._buttons = buttons

@@ -14,6 +14,7 @@ REQUIRED_ICONS = (
     "home", "commands", "activity", "settings", "mic", "mic_off", "bluetooth",
     "play", "pause", "check", "warning", "error", "info", "next", "previous",
     "search", "add", "edit", "delete", "map", "download", "keyboard", "slide",
+    "document",
 )
 
 

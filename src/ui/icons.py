@@ -72,6 +72,7 @@ ICONS = {
     "update": ("\uE895", "Update"),
     "keyboard": ("\uE765", "Keys"),
     "text": ("\uE8D2", "Text"),
+    "document": ("\uE8A5", "Log"),
     "speech": ("\uE8BD", "Say"),
     "power": ("\uE7E8", "Power"),
     "theme": ("\uE790", "Theme"),
