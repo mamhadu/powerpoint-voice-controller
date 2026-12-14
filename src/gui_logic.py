@@ -51,8 +51,13 @@ def tray_status_color(running, audio_state):
     return status_color(running, audio_state)
 
 
-def tray_tooltip(app_name, version, running, recognition_enabled, audio_state):
-    """Tray tooltip text (Windows limits it to 127 characters)."""
+def tray_tooltip(app_name, version, running, recognition_enabled, audio_state,
+                 slide_state=None):
+    """Tray tooltip text (Windows limits it to 127 characters).
+
+    With a running slideshow (``slide_state`` from ``powerpoint.state()``)
+    the slide position is appended, e.g. "... - Listening - Slide 8/24".
+    """
     if not running:
         state = "Stopped"
     elif audio_state == STATE_READY:
@@ -61,7 +66,10 @@ def tray_tooltip(app_name, version, running, recognition_enabled, audio_state):
         state = "Waiting for the microphone (not ready)"
     else:
         state = "Waiting for the microphone"
-    return f"{app_name} v{version} - {state}"[:127]
+    position = slide_position(slide_state)
+    suffix = f" - Slide {position}" if position else ""
+    head = f"{app_name} v{version} - {state}"
+    return head[:127 - len(suffix)] + suffix
 
 
 # ------------------------------------------------------------
@@ -273,3 +281,258 @@ def update_check_message(info, current_version):
     if str(current_version).endswith("-dev"):
         return "Development build: update check skipped."
     return "You are up to date (or GitHub could not be reached)."
+
+
+# ------------------------------------------------------------
+# Built-in voice commands (help on the Control and Commands tabs)
+# ------------------------------------------------------------
+
+BUILTIN_COMMANDS = (
+    ("Next slide (please)", "Advances one slide"),
+    ("Previous slide (please)", "Goes back one slide"),
+    ("Go to slide five / slide 21", "Jumps to that slide number"),
+    ("Go to the pricing slide", "Jumps to the slide with that title"),
+    ("First slide / Go to the beginning", "Jumps to the first slide"),
+    ("Last slide", "Jumps to the last slide"),
+    ("Go back", "Returns to the slide you jumped from"),
+    ("Black screen / White screen", "Blanks the screen black or white"),
+    ("Resume", "Brings the slide back after a blank screen"),
+    ("Start presentation", "Starts the slideshow"),
+    ("End / Stop presentation", "Exits the slideshow"),
+)
+
+
+# ------------------------------------------------------------
+# Recognised text ("... (early)" marks a command fired on a partial result)
+# ------------------------------------------------------------
+
+EARLY_SUFFIX = " (early)"
+
+
+def split_early(text):
+    """Return (text_without_suffix, was_early) for a recognised line."""
+    text = str(text or "").strip()
+    if text.endswith(EARLY_SUFFIX):
+        return text[:-len(EARLY_SUFFIX)].rstrip(), True
+    return text, False
+
+
+# ------------------------------------------------------------
+# Slideshow state (from powerpoint.state())
+# ------------------------------------------------------------
+
+DOT = "·"
+
+
+def normalize_slide_state(state):
+    """Return a cleaned copy of a powerpoint.state() dict, or None.
+
+    None means "no slideshow running" (also for anything malformed).
+    """
+    if not isinstance(state, dict):
+        return None
+    try:
+        slide = int(state.get("slide"))
+        total = int(state.get("total"))
+    except (TypeError, ValueError):
+        return None
+    if total < 1 or slide < 0:
+        return None
+    return {
+        "slide": slide,
+        "total": total,
+        "title": str(state.get("title") or "").strip(),
+        "next_title": str(state.get("next_title") or "").strip(),
+        "notes": str(state.get("notes") or "").strip(),
+        "black": bool(state.get("black")),
+        "white": bool(state.get("white")),
+    }
+
+
+def slide_position(state):
+    """"8/24" for a running slideshow, "" otherwise."""
+    state = normalize_slide_state(state)
+    if state is None or not 1 <= state["slide"] <= state["total"]:
+        return ""
+    return f"{state['slide']}/{state['total']}"
+
+
+def slide_readout(state):
+    """One-line readout, e.g. "Slide 7/24 · next: Pricing"."""
+    state = normalize_slide_state(state)
+    position = slide_position(state)
+    if not position:
+        return "No slideshow running"
+
+    parts = [f"Slide {position}"]
+    if state["slide"] >= state["total"]:
+        parts.append("last slide")
+    elif state["next_title"]:
+        parts.append(f"next: {state['next_title']}")
+    else:
+        parts.append(f"next: slide {state['slide'] + 1}")
+    if state["black"]:
+        parts.append("black screen")
+    elif state["white"]:
+        parts.append("white screen")
+    return f" {DOT} ".join(parts)
+
+
+def slide_title_text(state):
+    """Title line under the readout ("" when unknown)."""
+    state = normalize_slide_state(state)
+    if state is None or not state["title"]:
+        return ""
+    return f"Current: {state['title']}"
+
+
+def notes_text(state):
+    """Text for the speaker notes panel."""
+    state = normalize_slide_state(state)
+    if state is None:
+        return "Speaker notes appear here while a slideshow is running."
+    if not state["notes"]:
+        return "(This slide has no speaker notes.)"
+    # PowerPoint separates paragraphs with a carriage return.
+    return state["notes"].replace("\r\n", "\n").replace("\r", "\n")
+
+
+def flash_text(command_name, state):
+    """On-screen flash after a command, e.g. "Next slide · 8/24"."""
+    name = str(command_name or "").strip()
+    position = slide_position(state)
+    if not position:
+        return name
+    return f"{name} {DOT} {position}" if name else position
+
+
+# ------------------------------------------------------------
+# Speech model download
+# ------------------------------------------------------------
+
+MEGABYTE = 1_000_000
+
+
+def format_megabytes(size):
+    try:
+        size = max(0, int(size))
+    except (TypeError, ValueError):
+        size = 0
+    return f"{size / MEGABYTE:.1f} MB"
+
+
+def download_fraction(done, total):
+    """Progress 0..1 (0 when the total is unknown)."""
+    try:
+        done, total = float(done), float(total)
+    except (TypeError, ValueError):
+        return 0.0
+    if total <= 0:
+        return 0.0
+    return max(0.0, min(1.0, done / total))
+
+
+def download_progress_text(done, total):
+    """E.g. "12.3 MB of 41.0 MB (30 %)"."""
+    try:
+        total_ok = float(total) > 0
+    except (TypeError, ValueError):
+        total_ok = False
+    if not total_ok:
+        return f"{format_megabytes(done)} downloaded"
+    percent = int(download_fraction(done, total) * 100)
+    return (f"{format_megabytes(done)} of {format_megabytes(total)} "
+            f"({percent} %)")
+
+
+def approx_megabytes(size):
+    """Rounded size for prose, e.g. 41_000_000 -> 40."""
+    try:
+        mb = int(size) / MEGABYTE
+    except (TypeError, ValueError):
+        return 0
+    return int(round(mb / 10.0) * 10) if mb >= 10 else int(round(mb))
+
+
+def model_intro_text(model_name, size, host="alphacephei.com"):
+    return (
+        "Voice commands are recognised offline, on this computer. For that "
+        f"the app needs the English speech model ({model_name}, about "
+        f"{approx_megabytes(size)} MB). It is downloaded once from {host} "
+        "and checked with a SHA-256 checksum before it is installed. After "
+        "that the app works without an internet connection."
+    )
+
+
+def manual_install_text(url):
+    return (
+        f"To install it manually, download {url}, extract it and make sure "
+        f"this folder contains am\\final.mdl and conf\\model.conf:"
+    )
+
+
+class ProgressThrottle:
+    """Limits how often download progress is posted to the Tk thread."""
+
+    def __init__(self, interval=0.1, clock=None):
+        import time as _time
+
+        self.interval = interval
+        self.clock = clock or _time.monotonic
+        self._last = None
+
+    def ready(self, done, total):
+        now = self.clock()
+        try:
+            finished = total and done >= total
+        except TypeError:
+            finished = False
+        if self._last is None or finished or now - self._last >= self.interval:
+            self._last = now
+            return True
+        return False
+
+
+# ------------------------------------------------------------
+# Profiles
+# ------------------------------------------------------------
+
+def default_profile_filename(extension):
+    return f"voice-controller-profile{extension}"
+
+
+def ensure_profile_extension(path, extension):
+    """Append the profile extension (".ppvc.json") when it is missing."""
+    path = str(path or "")
+    if not path:
+        return path
+    lower, ext = path.lower(), extension.lower()
+    if lower.endswith(ext):
+        return path
+    # "name.json" / "name.ppvc" are completed rather than doubled.
+    for partial in (".json", ".ppvc"):
+        if partial in ext and lower.endswith(partial):
+            return path[:-len(partial)] + extension
+    return path + extension
+
+
+def profile_preview_text(profile, file_name):
+    """Describe what a profile (dict from profile_io.read_profile) holds."""
+    aliases = len(profile.get("aliases") or {})
+    commands = len(profile.get("commands") or [])
+    settings = len(profile.get("settings") or {})
+    version = profile.get("app_version") or "unknown"
+    return (
+        f"{file_name} (from app version {version}) contains "
+        f"{aliases} alias{'' if aliases == 1 else 'es'}, "
+        f"{commands} custom command{'' if commands == 1 else 's'} and "
+        f"{settings} setting{'' if settings == 1 else 's'}.\n\n"
+        "Merge: add the profile's entries and keep your other aliases and "
+        "commands.\nReplace: also remove aliases and commands that are not "
+        "in the profile."
+    )
+
+
+def profile_has_device(profile, device_fields=("last_device_name",)):
+    settings = profile.get("settings") or {}
+    return any(str(settings.get(name) or "").strip() for name in device_fields)
