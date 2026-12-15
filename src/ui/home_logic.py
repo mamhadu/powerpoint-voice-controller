@@ -43,9 +43,13 @@ def state_title(state):
     return STATE_TITLES.get(state, gui_logic.app_state_text(state))
 
 
-def state_description(state):
-    """One-line explanation under the state title."""
-    return STATE_DESCRIPTIONS.get(state, "")
+def state_description(state, example=None):
+    """One-line explanation under the state title. EXAMPLE replaces the
+    sample command ("next slide") with one in the active language."""
+    text = STATE_DESCRIPTIONS.get(state, "")
+    if example and state == gui_logic.APP_LISTENING:
+        text = f"Say a command, for example \"{example}\"."
+    return text
 
 
 def primary_button(state, voice_enabled=True):

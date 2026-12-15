@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import gui_logic
+import languages
 import model_manager
 import theme
 
@@ -30,6 +31,9 @@ class ModelDownloadDialog:
         self.cancel_event = None
         self.worker = None
         self.attempt = 0
+        # The model of the language active when the dialog opened.
+        self.language = languages.current()
+        self.spec = self.language.model
 
         top = tk.Toplevel(parent)
         self.top = top
@@ -50,7 +54,7 @@ class ModelDownloadDialog:
         ttk.Label(
             top,
             text=gui_logic.model_intro_text(
-                model_manager.MODEL_NAME, model_manager.MODEL_SIZE
+                self.spec.name, self.spec.size, language=self.language.name
             ),
             wraplength=460, justify="left",
         ).pack(anchor="w", pady=(6, 10))
@@ -80,7 +84,7 @@ class ModelDownloadDialog:
         self.manual.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         ttk.Label(
             self.manual,
-            text=gui_logic.manual_install_text(model_manager.MODEL_URL),
+            text=gui_logic.manual_install_text(self.spec.url),
             wraplength=460, justify="left", style="Muted.TLabel",
         ).pack(anchor="w")
         self.folder_var = tk.StringVar(value=self._model_folder())
@@ -113,12 +117,11 @@ class ModelDownloadDialog:
 
     # ---------- helpers ----------
 
-    @staticmethod
-    def _model_folder():
+    def _model_folder(self):
         try:
-            return str(model_manager.user_model_dir())
+            return str(model_manager.user_model_dir(self.spec))
         except OSError:
-            return model_manager.MODEL_NAME
+            return self.spec.name
 
     def _center(self):
         top, parent = self.top, self.parent
@@ -221,7 +224,7 @@ class ModelDownloadDialog:
 
         try:
             path = model_manager.download_model(
-                progress=progress, cancel_event=cancel_event
+                progress=progress, cancel_event=cancel_event, model=self.spec
             )
         except model_manager.ModelDownloadCancelled:
             self.post(self._on_cancelled, attempt)

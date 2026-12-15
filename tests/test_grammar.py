@@ -64,7 +64,7 @@ def test_extra_and_vocabulary_phrases_are_included():
 def test_invalid_words_are_filtered():
     entries = grammar.build_grammar(extra=["café", "3d", "rock'n'roll", "x-ray"])
     words = _words(entries) - {"[unk]"}
-    assert "café" not in words
+    assert "café" in words          # accented letters are real words (pt-PT)
     assert "3d" not in words
     assert "rock'n'roll" in words
     assert "x" in words and "ray" in words

@@ -15,6 +15,8 @@ anything else; Vosk ignores unknown words with a warning.
 import json
 import re
 
+import languages
+
 UNKNOWN = "[unk]"
 
 # Number words used by "go to slide N" (the engine parses these).
@@ -38,7 +40,8 @@ BASE_PHRASES = (
     "stop presentation",
 )
 
-_WORD_RE = re.compile(r"^[a-z']*[a-z][a-z']*$")
+# Letters of any alphabet (accents included) and apostrophes, at least one letter.
+_WORD_RE = re.compile(r"^(?:[^\W\d_]|')*[^\W\d_](?:[^\W\d_]|')*$")
 _SEPARATORS_RE = re.compile(r"[\s\-_/,.;:!?()\"]+")
 
 
@@ -48,7 +51,7 @@ def split_words(text):
 
 
 def is_valid_word(word):
-    """True if WORD only contains a-z and apostrophes (and a letter)."""
+    """True if WORD only contains letters and apostrophes (and a letter)."""
     return bool(_WORD_RE.match(word))
 
 
@@ -78,11 +81,17 @@ def _engine_phrases():
     except Exception:
         pass
 
-    for attribute in ("FILLER_WORDS", "GOTO_SLIDE_PREFIX", "GOTO_SLIDE_WORDS"):
+    for attribute in ("FILLER_WORDS", "GOTO_SLIDE_WORDS", "NUMBER_WORDS"):
         try:
             phrases.extend(str(w) for w in getattr(engine, attribute, ()))
         except Exception:
             pass
+
+    try:
+        for prefix in getattr(engine, "GOTO_PREFIXES", ()):
+            phrases.append(" ".join(str(w) for w in prefix))
+    except Exception:
+        pass
 
     # Only the canonical words of WORD_ALIASES belong in the grammar. Their
     # mis-hearing variants ("life", "flight", ...) exist to rescue free-form
@@ -94,13 +103,22 @@ def _engine_phrases():
     except Exception:
         pass
 
-    for attribute in ("_UNITS", "_TEENS", "_TENS", "_HOMOPHONES"):
-        try:
-            phrases.extend(str(w) for w in getattr(engine, attribute, {}))
-        except Exception:
-            pass
-
     return phrases
+
+
+def _language_phrases():
+    """Phrases of the active speech language (commands, numbers, "go to")."""
+    language = languages.current()
+    if language.code == languages.ENGLISH.code:
+        sources = list(BASE_PHRASES) + list(NUMBER_WORDS) + list(NUMBER_HOMOPHONES)
+    else:
+        sources = list(language.phrases) + list(language.number_words)
+        sources += list(language.number_phrases)
+        sources += list(language.homophones)
+        for prefix in language.goto_prefixes:
+            for slide in language.slide_targets:
+                sources.append(" ".join(prefix + (slide,)))
+    return sources
 
 
 def _user_alias_phrases():
@@ -133,9 +151,7 @@ def build_grammar(extra=None):
     entry. EXTRA is an optional iterable of additional phrases.
     """
     sources = []
-    sources.extend(BASE_PHRASES)
-    sources.extend(NUMBER_WORDS)
-    sources.extend(NUMBER_HOMOPHONES)
+    sources.extend(_language_phrases())
     sources.extend(_engine_phrases())
     sources.extend(_user_alias_phrases())
     sources.extend(_vocabulary_phrases())
@@ -167,4 +183,5 @@ def build_grammar(extra=None):
 
 def grammar_json(extra=None):
     """Return the grammar as the JSON string Vosk expects."""
-    return json.dumps(build_grammar(extra))
+    # Real UTF-8 letters: Vosk does not decode \\u escapes ("próximo").
+    return json.dumps(build_grammar(extra), ensure_ascii=False)

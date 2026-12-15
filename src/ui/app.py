@@ -29,6 +29,7 @@ import power_point_voice_controller as engine
 import command_map
 import feedback
 import gui_logic
+import languages
 import model_manager
 import powerpoint
 import profile_io
@@ -67,6 +68,7 @@ EVENTS = (
     "command",           # dict(name=..., time=...): a command ran
     "heard",             # str: last recognised text
     "settings",          # str | None: changed attribute (None = reloaded)
+    "language",          # languages.Language: the speech language changed
     "theme",             # "light" | "dark": after the theme was applied
     "update_available",  # UpdateInfo | None (None = banner dismissed)
     "update_check",      # dict(info=..., manual=bool, message=str)
@@ -95,9 +97,14 @@ class App:
 
         self.settings = settings_store.load()
         feedback.set_enabled(self.settings.sound_enabled)
+        # Spoken language first: it decides the commands and which model
+        # counts as installed.
+        engine.set_language(self.settings.language)
 
         # Recognition worker
         self.model = None
+        self.model_language = None          # language code of self.model
+        self.restart_pending = False        # restart after a language change
         self.worker = None
         self.loading = False                 # worker loading model/device
         self.state = gui_logic.APP_STOPPED
@@ -250,16 +257,58 @@ class App:
             feedback.set_enabled(bool(value))
         elif attribute == "theme":
             self.apply_theme()
+        elif attribute == "language":
+            self._apply_language()
         self.emit("settings", attribute)
+
+    @property
+    def language(self):
+        """The active speech language (languages.Language)."""
+        return languages.current()
+
+    @property
+    def builtin_commands(self):
+        """Help rows (phrase, meaning) for the active language."""
+        return gui_logic.builtin_commands(self.language.code)
+
+    def _apply_language(self):
+        """Switch commands, grammar and model to settings.language.
+
+        A running capture is restarted with the new model; when that model is
+        not installed yet, start() offers the download."""
+        language = engine.set_language(self.settings.language)
+        print(f"[VOICE] Speech language: {language.name}")
+        self.model_missing = not model_manager.is_installed()
+        self.emit("language", language)
+        self.emit("model", {"installed": not self.model_missing})
+        if self.is_running():
+            self.restart_pending = True
+            self.stop()
+            self._restart_when_stopped()
+        elif self.model_missing and self.services_started:
+            self.pending_start = False
+            self.show_model_dialog()
+
+    def _restart_when_stopped(self):
+        if self.quitting or not self.restart_pending:
+            return
+        if self.is_running():
+            self.root.after(100, self._restart_when_stopped)
+            return
+        self.restart_pending = False
+        self.start()
 
     def reload_settings(self):
         """Re-read settings.json into the same app.settings object (after a
         profile import) and emit "settings" with None."""
         fresh = settings_store.load()
+        old_language = self.settings.language
         for name, value in vars(fresh).items():
             setattr(self.settings, name, value)
         feedback.set_enabled(self.settings.sound_enabled)
         self.apply_theme()
+        if self.settings.language != old_language:
+            self._apply_language()
 
         device = gui_logic.remembered_device(
             self.settings.last_device_name, self.settings.last_device_hostapi)
@@ -340,6 +389,8 @@ class App:
         if self.is_running() or self.quitting:
             return
 
+        if self.model_language != self.language.code:
+            self.model = None          # loaded for another language
         if self.model is None and not model_manager.is_installed():
             self.model_missing = True
             self.pending_start = True
@@ -382,9 +433,11 @@ class App:
             print(f"[WARNING] COM initialisation failed: {exc}")
 
         try:
-            if self.model is None:
+            if self.model is None or self.model_language != self.language.code:
                 print("[INFO] Loading speech recognition model...")
+                code = self.language.code
                 self.model = engine.load_model()
+                self.model_language = code
             self.loading = False
             device = self.choose_device_for_engine()
             if device is not None:
@@ -715,8 +768,6 @@ class App:
     # ========================================================
     # Custom commands
     # ========================================================
-
-    builtin_commands = gui_logic.BUILTIN_COMMANDS
 
     @staticmethod
     def custom_commands():

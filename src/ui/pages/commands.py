@@ -12,6 +12,7 @@ Search, grouping and row texts are pure helpers in ui.commands_logic.
 import tkinter as tk
 from tkinter import ttk
 
+import gui_logic
 from ui import commands_logic as logic
 from ui import components as ui
 from ui import icons
@@ -62,6 +63,7 @@ class CommandsPage(ui.Page):
         self.subscribe("commands", lambda _p: self._refresh_custom())
         self.subscribe("aliases", lambda _p: self._refresh_aliases())
         self.subscribe("profile", self._on_profile)
+        self.subscribe("language", self._on_language)
         self._refresh_all()
 
     # ========================================================
@@ -151,10 +153,10 @@ class CommandsPage(ui.Page):
         self.builtin_list = ttk.Frame(card.body, style="CardBody.TFrame")
         self.builtin_list.pack(fill="x")
         self._separator(card.body)
-        self._note(card.body,
-                   'In "go to slide <number>" say any slide number, for '
-                   'example "go to slide twelve" or "slide 21". "Go back" '
-                   "returns to the slide you jumped from.").pack(fill="x")
+        note = self._note(card.body, gui_logic.builtin_note(
+            self.app.language.code))
+        note.pack(fill="x")
+        self.builtin_note = note.winfo_children()[-1]
 
     def _refresh_builtin(self):
         px = self.px
@@ -432,6 +434,17 @@ class CommandsPage(ui.Page):
                         else "Card.Error.TLabel")
         if not label.winfo_manager():
             label.pack(anchor="w", pady=(self.px(8), 0))
+
+    def _on_language(self, _language=None):
+        """The spoken language changed: new built-in phrases and choices."""
+        self._builtin_set = logic.builtin_phrases(self.app.builtin_commands)
+        try:
+            self._choices = list(self.app.command_choices())
+        except Exception:
+            self._choices = []
+        self.builtin_note.configure(
+            text=gui_logic.builtin_note(self.app.language.code))
+        self._refresh_all()
 
     def _refresh_all(self):
         words = self._words()

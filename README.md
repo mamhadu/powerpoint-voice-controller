@@ -76,6 +76,35 @@ on first run (see [Speech model](#speech-model-first-run-and-offline-use)).
 
 Filler words such as "please", "the" or "now" are ignored.
 
+### Speaking another language
+
+Choose **Settings > Speech model > Speech language** to give commands in
+another language. Each language has its own offline model, downloaded once
+the first time you pick it; the window and messages stay in English. The
+languages are English (US), the default, and **Português (Portugal)**.
+
+Vosk has no model trained specifically on Portugal Portuguese: the
+Portuguese option uses `vosk-model-small-pt-0.3`, Vosk's general Portuguese
+model (listed under "Portuguese/Brazilian Portuguese"). The commands use
+Portugal wording, and **"slide"** works wherever "diapositivo" is shown:
+
+| Diga | Action |
+|---|---|
+| "próximo diapositivo" / "diapositivo seguinte" / "seguinte" / "avançar" | Next slide |
+| "diapositivo anterior" / "anterior" / "recuar" | Previous slide |
+| "primeiro diapositivo" / "último diapositivo" | Jump to the first / last slide |
+| "voltar ao início" / "ir para o início" | First slide |
+| "ir para o diapositivo cinco" / "diapositivo vinte e um" / "slide 7" (1 to 999) | Jump to that slide number |
+| "voltar atrás" | Return to the slide you jumped from |
+| "ecrã preto" / "ecrã branco" | Black or white out the screen |
+| "continuar" / "retomar" | Leave the black or white screen |
+| "iniciar apresentação" / "começar apresentação" | Start the slideshow |
+| "terminar apresentação" / "parar apresentação" / "sair da apresentação" | Exit the slideshow |
+
+Words such as "por favor", "se faz favor", "o", "a" or "agora" are ignored,
+accents are optional when you type an alias or custom command, and both
+"dezasseis" and "dezesseis" (and the like) are understood.
+
 **How commands reach PowerPoint:** while a slideshow is running, commands are
 sent to PowerPoint directly (COM automation), so they work even when another
 window has the focus, for example your notes or a browser on the laptop
@@ -147,6 +176,7 @@ Type in **Find a setting** to filter the list.
 | Option | What it does |
 |---|---|
 | App theme | System (follows Windows), light or dark |
+| Speech language | The language you speak commands in: English (US) or Português (Portugal); switching while listening restarts capture with that language's model, downloading it first if needed |
 | Start listening when the app opens | Starts capture automatically with the last microphone (default on) |
 | Start minimized to the tray | Hides the window to the tray at launch |
 | Keep running in the tray when closed | The close button hides the window; use the tray menu to quit. Off = close quits |
@@ -216,13 +246,21 @@ download. The model is stored in:
 After that the app works completely offline. The download sends no personal
 data, only a plain request for the model file.
 
-**Machine without internet:** download
-[vosk-model-small-en-us-0.15.zip](https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip)
-on another computer, copy it over and extract it into
-`%APPDATA%\PowerPointVoiceController\models`, so that the folder above
-contains `am\final.mdl` and `conf\model.conf`. The app finds it there on the
+Each speech language has its own model, downloaded the first time that
+language is chosen:
+
+| Language | Model | Size | License |
+|---|---|---|---|
+| English (US) | `vosk-model-small-en-us-0.15` | about 40 MB | Apache 2.0 |
+| Português (Portugal) | `vosk-model-small-pt-0.3` | about 31 MB | Apache 2.0 |
+
+**Machine without internet:** download the model's zip from
+`https://alphacephei.com/vosk/models/<model>.zip` on another computer, copy
+it over and extract it into `%APPDATA%\PowerPointVoiceController\models`, so
+that `models\<model>` contains `am\final.mdl` and `conf\model.conf` (English)
+or `final.mdl` and `mfcc.conf` (Portuguese). The app finds it there on the
 next start. Optionally compare the zip's SHA-256 (`Get-FileHash <zip>`) with
-`MODEL_SHA256` in [src/model_manager.py](src/model_manager.py).
+the `sha256` of that language in [src/languages.py](src/languages.py).
 
 When running from source, a model in the repository's `models` folder (from
 `scripts\download_model.ps1`) is used first.

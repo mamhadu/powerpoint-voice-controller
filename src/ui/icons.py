@@ -74,6 +74,7 @@ ICONS = {
     "text": ("\uE8D2", "Text"),
     "document": ("\uE8A5", "Log"),
     "speech": ("\uE8BD", "Say"),
+    "language": ("\uE774", "Language"),   # Segoe "Globe"
     "power": ("\uE7E8", "Power"),
     "theme": ("\uE790", "Theme"),
     "notification": ("\uEA8F", "Notify"),

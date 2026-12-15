@@ -9,9 +9,10 @@ All functions are thread-safe. A missing or corrupt file is tolerated.
 
 import json
 import os
-import re
 import threading
 from pathlib import Path
+
+import languages
 
 ALIASES_FILE_NAME = "user_aliases.json"
 
@@ -34,9 +35,15 @@ def set_target_validator(validator):
 
 
 def normalize(text):
-    """Lower-case, strip fillers and punctuation; return a single string."""
-    words = re.findall(r"[a-z0-9']+", str(text).lower())
-    return " ".join(word for word in words if word not in FILLER_WORDS)
+    """Lower-case, strip fillers and punctuation; return a single string.
+
+    Uses the filler words of the active speech language (languages.py);
+    FILLER_WORDS above is the English set, kept for reference.
+    """
+    fillers = languages.current().fillers
+    return " ".join(
+        word for word in languages.words(text) if word not in fillers
+    )
 
 
 def _data_dir():

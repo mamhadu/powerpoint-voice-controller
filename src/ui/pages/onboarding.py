@@ -289,7 +289,7 @@ class OnboardingPage(ui.Page):
         self.success = False
         self.try_icon.configure(text=icons.text_for(self, "mic"),
                                 style="Card.Secondary.TLabel")
-        self.try_title.configure(text="Say \"next slide\"")
+        self.try_title.configure(text=f"Say \"{self.app.language.example}\"")
         self.try_text.configure(
             text="No slideshow needed: we only check that your voice is "
                  "understood.")
@@ -316,7 +316,7 @@ class OnboardingPage(ui.Page):
         elif record.status == "unrecognised":
             self.heard_label.configure(
                 text=f"Heard “{record.heard}”, which is not a "
-                     f"command. Try again: “next slide”.")
+                     f"command. Try again: “{self.app.language.example}”.")
 
     def _on_command(self, payload):
         if self.step == 2 and not self.success and payload:
