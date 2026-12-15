@@ -100,8 +100,9 @@ def render(version, previous_tag, commits, repo=""):
     lines = [f"# PowerPoint Voice Controller v{version}", ""]
     lines += [
         f"Download **PowerPointVoiceController-v{version}.exe** below. "
-        "It is a single file with the speech model bundled - no installation, "
-        "Python or internet connection required.",
+        "It is a single file - no installation or Python required. On first "
+        "run it downloads the speech model once (about 40 MB) and then works "
+        "offline.",
         "",
     ]
 

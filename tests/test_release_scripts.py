@@ -52,6 +52,14 @@ def test_render_contains_sections_and_link():
     assert "compare/v0.0.1...v0.0.2" in notes
 
 
+def test_intro_says_the_model_is_downloaded_not_bundled():
+    notes = rn.render("0.0.2", "v0.0.1", [], "owner/repo")
+    intro = notes.split("\n\n")[1]
+    assert "PowerPointVoiceController-v0.0.2.exe" in intro
+    assert "downloads the speech model" in intro
+    assert "bundled" not in intro
+
+
 def test_hard_wrapped_bullets_are_joined():
     body = (
         "- Settings tab (auto start, start minimized, minimize to tray, sound,\n"
