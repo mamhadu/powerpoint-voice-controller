@@ -162,6 +162,81 @@ def require_model(model=None):
 
 
 # ------------------------------------------------------------------
+# Installed models and deleting them
+# ------------------------------------------------------------------
+
+class ModelDeleteError(Exception):
+    """A model folder could not be deleted. ``str(exc)`` is user-friendly."""
+
+
+def folder_size(path):
+    """Total size in bytes of the files under PATH (0 if it is missing)."""
+    total = 0
+    try:
+        for item in Path(path).rglob("*"):
+            try:
+                if item.is_file():
+                    total += item.stat().st_size
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return total
+
+
+def _same_path(first, second):
+    try:
+        return Path(first).resolve() == Path(second).resolve()
+    except OSError:
+        return False
+
+
+def model_status(language):
+    """Where LANGUAGE's model is: a dict with ``language``, ``path`` (or
+    None), ``size`` in bytes and ``removable`` (True only for a model in the
+    app's own models folder; one from the project folder or a bundle is
+    left alone)."""
+    path = find_model(language.model)
+    removable = path is not None and _same_path(
+        path, user_models_root() / language.model.name)
+    return {
+        "language": language,
+        "path": path,
+        "size": folder_size(path) if path is not None else 0,
+        "removable": removable,
+    }
+
+
+def installed_models():
+    """model_status() for every speech language, in menu order."""
+    return [model_status(language) for language in languages.LANGUAGES]
+
+
+def delete_model(model=None):
+    """Delete the downloaded model (default: the active language's).
+
+    Returns True when a folder was deleted, False when none was installed in
+    the app's models folder. Raises :class:`ModelDeleteError` on failure.
+    """
+    spec = _spec(model)
+    target = user_models_root() / spec.name
+    if not target.exists():
+        return False
+    try:
+        shutil.rmtree(target)
+    except OSError as exc:
+        raise ModelDeleteError(
+            f"Could not delete the speech model {spec.name}: {exc}. Close "
+            "other programs that may be using it and try again."
+        ) from exc
+    if target.exists():
+        raise ModelDeleteError(
+            f"Could not delete the speech model {spec.name} completely."
+        )
+    return True
+
+
+# ------------------------------------------------------------------
 # Downloading
 # ------------------------------------------------------------------
 

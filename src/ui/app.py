@@ -26,6 +26,7 @@ import webbrowser
 from tkinter import filedialog, messagebox
 
 import power_point_voice_controller as engine
+import app_reset
 import command_map
 import feedback
 import gui_logic
@@ -68,6 +69,7 @@ EVENTS = (
     "command",           # dict(name=..., time=...): a command ran
     "heard",             # str: last recognised text
     "settings",          # str | None: changed attribute (None = reloaded)
+    "storage",           # None: a speech model was deleted (sizes changed)
     "language",          # languages.Language: the speech language changed
     "theme",             # "light" | "dark": after the theme was applied
     "update_available",  # UpdateInfo | None (None = banner dismissed)
@@ -105,6 +107,8 @@ class App:
         self.model = None
         self.model_language = None          # language code of self.model
         self.restart_pending = False        # restart after a language change
+        self.resetting = False              # reset_app(): never write again
+        self.pending_delete = None          # language code, after stopping
         self.worker = None
         self.loading = False                 # worker loading model/device
         self.state = gui_logic.APP_STOPPED
@@ -243,6 +247,8 @@ class App:
 
     def save_settings(self):
         """Write app.settings to disk. Returns True on success."""
+        if self.resetting:
+            return False          # the data folder is being erased
         ok = settings_store.save(self.settings)
         if not ok:
             print("[WARNING] Could not save settings.")
@@ -807,6 +813,120 @@ class App:
             return False, f"Could not remove the command: {exc}"
         self.emit("commands", None)
         return True, f'Removed the command "{phrase}".'
+
+    # ========================================================
+    # Storage and reset
+    # ========================================================
+
+    @staticmethod
+    def installed_models():
+        """model_manager.installed_models(): one status dict per language."""
+        return model_manager.installed_models()
+
+    def delete_model(self, code, confirm=True):
+        """Delete the downloaded speech model of language CODE.
+
+        Listening in that language stops first. Returns (ok, message);
+        (False, "") when the user cancelled the confirmation."""
+        language = languages.get(code)
+        status = model_manager.model_status(language)
+        if not status["removable"]:
+            return False, f"No downloaded {language.name} speech model to delete."
+        megabytes = max(1, round(status["size"] / 1_000_000))
+        active = code == self.language.code
+        if confirm and not messagebox.askyesno(
+                "Delete speech model",
+                f"Delete the {language.name} speech model ({megabytes} MB)?\n\n"
+                + ("Listening stops, and the model is downloaded again the "
+                   "next time you start listening in this language."
+                   if active else
+                   "It is downloaded again the next time you choose this "
+                   "language."),
+                icon="warning", parent=self.root):
+            return False, ""
+        if active and self.is_running():
+            self.pending_delete = code
+            self.stop()
+            self._delete_when_stopped()
+            return True, f"Stopping, then deleting the {language.name} model..."
+        return self._delete_model_now(code)
+
+    def _delete_when_stopped(self):
+        if self.quitting or self.pending_delete is None:
+            return
+        if self.is_running():
+            self.root.after(100, self._delete_when_stopped)
+            return
+        code, self.pending_delete = self.pending_delete, None
+        ok, message = self._delete_model_now(code)
+        if not ok:
+            messagebox.showerror("Delete speech model", message,
+                                 parent=self.root)
+
+    def _delete_model_now(self, code):
+        language = languages.get(code)
+        if self.model_language == code:
+            self.model = None             # release it before deleting
+            self.model_language = None
+        try:
+            deleted = model_manager.delete_model(language.model)
+        except model_manager.ModelDeleteError as exc:
+            return False, str(exc)
+        self.model_missing = not model_manager.is_installed()
+        self.emit("model", {"installed": not self.model_missing})
+        self.emit("storage", None)
+        if not deleted:
+            return False, f"No downloaded {language.name} speech model to delete."
+        print(f"[INFO] Deleted the {language.name} speech model.")
+        return True, f"Deleted the {language.name} speech model."
+
+    def reset_app(self, confirm=True):
+        """Erase all settings, aliases, custom commands and speech models,
+        then close the app. The next start is like the first run.
+
+        Returns (ok, message); (False, "") when cancelled. On success the
+        window is gone when this returns."""
+        if confirm and not messagebox.askyesno(
+                "Reset the app",
+                "Delete everything this app has stored and close it?\n\n"
+                "- all settings\n"
+                "- your aliases and custom commands\n"
+                "- every downloaded speech model\n\n"
+                "The next time you open the app it starts like the first "
+                "time, with the setup and the model download. This cannot "
+                "be undone. Export a profile on the Commands page first if "
+                "you want to keep your commands.",
+                icon="warning", default="no", parent=self.root):
+            return False, ""
+
+        self.resetting = True
+        self.restart_pending = False
+        self.pending_delete = None
+        self.pending_start = False
+        engine.stop_event.set()
+        if self.model_dialog is not None:
+            self.model_dialog.close(notify=False)   # cancels a download
+            self.model_dialog = None
+        if self.is_running():
+            self.worker.join(timeout=3.0)
+        self.model = None
+        self.model_language = None
+
+        try:
+            folder = app_reset.reset_all()
+        except (app_reset.ResetError, OSError) as exc:
+            self.resetting = False
+            messagebox.showerror("Reset the app", str(exc), parent=self.root)
+            return False, str(exc)
+
+        messagebox.showinfo(
+            "Reset the app",
+            "Everything was deleted. The app closes now; the next time you "
+            "open it, it starts like the first time.",
+            parent=self.root)
+        print(f"[INFO] App reset: deleted {folder}")
+        self.quit()
+        return True, "The app was reset."
 
     # ========================================================
     # Profiles
