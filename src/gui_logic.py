@@ -354,6 +354,44 @@ BUILTIN_COMMANDS = (
     ("End / Stop presentation", "Exits the slideshow"),
 )
 
+# Portugal Portuguese ("slide" works wherever "diapositivo" is shown).
+BUILTIN_COMMANDS_PT = (
+    ("Próximo diapositivo / Diapositivo seguinte / Seguinte",
+     "Advances one slide"),
+    ("Diapositivo anterior / Anterior", "Goes back one slide"),
+    ("Ir para o diapositivo cinco / Diapositivo 21",
+     "Jumps to that slide number"),
+    ("Primeiro diapositivo / Voltar ao início", "Jumps to the first slide"),
+    ("Último diapositivo", "Jumps to the last slide"),
+    ("Voltar atrás", "Returns to the slide you jumped from"),
+    ("Ecrã preto / Ecrã branco", "Blanks the screen black or white"),
+    ("Continuar / Retomar", "Brings the slide back after a blank screen"),
+    ("Iniciar apresentação", "Starts the slideshow"),
+    ("Terminar / Parar apresentação", "Exits the slideshow"),
+)
+
+_BUILTIN_BY_LANGUAGE = {"pt-PT": BUILTIN_COMMANDS_PT}
+
+
+def builtin_commands(language_code):
+    """Help rows (phrase, meaning) for LANGUAGE_CODE (English by default)."""
+    return _BUILTIN_BY_LANGUAGE.get(language_code, BUILTIN_COMMANDS)
+
+
+_BUILTIN_NOTES = {
+    "pt-PT": ('In "ir para o diapositivo <number>" say any slide number, for '
+              'example "ir para o diapositivo doze" or "slide 21". "Slide" '
+              'works wherever "diapositivo" is shown.'),
+}
+_BUILTIN_NOTE = ('In "go to slide <number>" say any slide number, for '
+                 'example "go to slide twelve" or "slide 21". "Go back" '
+                 "returns to the slide you jumped from.")
+
+
+def builtin_note(language_code):
+    """Hint under the built-in commands for LANGUAGE_CODE."""
+    return _BUILTIN_NOTES.get(language_code, _BUILTIN_NOTE)
+
 
 # ------------------------------------------------------------
 # Recognised text ("... (early)" marks a command fired on a partial result)
@@ -700,10 +738,11 @@ def approx_megabytes(size):
     return int(round(mb / 10.0) * 10) if mb >= 10 else int(round(mb))
 
 
-def model_intro_text(model_name, size, host="alphacephei.com"):
+def model_intro_text(model_name, size, host="alphacephei.com",
+                     language="English"):
     return (
         "Voice commands are recognised offline, on this computer. For that "
-        f"the app needs the English speech model ({model_name}, about "
+        f"the app needs the {language} speech model ({model_name}, about "
         f"{approx_megabytes(size)} MB). It is downloaded once from {host} "
         "and checked with a SHA-256 checksum before it is installed. After "
         "that the app works without an internet connection."

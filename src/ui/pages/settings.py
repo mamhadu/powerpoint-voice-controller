@@ -262,6 +262,19 @@ class SettingsPage(ui.Page):
 
     def _build_model(self):
         self._group("Speech model")
+        _card, right, _t = self._row(
+            "language", "language", "Speech language",
+            "The language you speak commands in. Each language has its own "
+            "offline model, downloaded once. The app itself stays in English.",
+            ("language", "portuguese", "português", "english", "idioma",
+             "lingua", "língua"))
+        self.language_var = tk.StringVar(
+            value=logic.language_label(self.app.settings.language))
+        combo = ttk.Combobox(right, textvariable=self.language_var,
+                             values=logic.language_labels(), state="readonly",
+                             width=20, style="Card.TCombobox")
+        combo.pack()
+        combo.bind("<<ComboboxSelected>>", self._language_selected)
         _card, right, texts = self._row(
             "model", "speech", "Offline speech model",
             "Recognition runs on this computer; nothing is sent online.",
@@ -361,6 +374,11 @@ class SettingsPage(ui.Page):
     def _theme_selected(self, _event=None):
         self.app.set_setting("theme", logic.theme_key(self.theme_var.get()))
 
+    def _language_selected(self, _event=None):
+        code = logic.language_key(self.language_var.get())
+        if code != self.app.settings.language:
+            self.app.set_setting("language", code)
+
     def _position_selected(self, _event=None):
         self.app.set_setting("overlay_position",
                              logic.position_key(self.position_var.get()))
@@ -389,13 +407,15 @@ class SettingsPage(ui.Page):
         self._set_update_text(logic.update_message(result), style)
 
     def _update_model(self):
+        language = getattr(self.app, "language", None)
+        prefix = f"{language.name}: " if language is not None else ""
         if self.app.model_missing:
-            self.model_status.configure(text="Not installed",
+            self.model_status.configure(text=f"{prefix}not installed",
                                         style="Card.Warning.TLabel")
             self.model_button.set_text("Download...")
             self.model_button.set_icon("download")
         else:
-            self.model_status.configure(text="Installed and ready",
+            self.model_status.configure(text=f"{prefix}installed and ready",
                                         style="Card.Success.TLabel")
             self.model_button.set_text("Check again")
             self.model_button.set_icon("refresh")
@@ -415,6 +435,7 @@ class SettingsPage(ui.Page):
         for row in self.toggles:
             row.refresh()
         self.theme_var.set(logic.theme_label(self.app.settings.theme))
+        self.language_var.set(logic.language_label(self.app.settings.language))
         self.position_var.set(
             logic.position_label(self.app.settings.overlay_position))
 

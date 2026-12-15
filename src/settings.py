@@ -4,6 +4,7 @@ import os
 import tempfile
 from dataclasses import dataclass, fields, asdict
 
+import languages
 from app_paths import app_data_dir
 
 SETTINGS_FILE = "settings.json"
@@ -15,6 +16,7 @@ OVERLAY_POSITIONS = ("top-right", "top-left", "top-center", "bottom-right",
 CHOICES = {
     "theme": THEMES,
     "overlay_position": OVERLAY_POSITIONS,
+    "language": languages.CODES,
 }
 
 
@@ -33,6 +35,7 @@ class Settings:
     onboarding_done: bool = False     # first-run onboarding completed
     overlay_position: str = "top-right"
     show_notes: bool = True           # speaker notes on the Home page
+    language: str = languages.DEFAULT  # spoken command language (languages.py)
 
 
 def settings_path():

@@ -192,6 +192,7 @@ Every event is emitted on the Tk thread with one payload argument.
 | `command` | dict(name, time) | a voice command ran |
 | `heard` | str | text was recognised |
 | `settings` | str or None | the changed attribute (None = everything reloaded) |
+| `language` | languages.Language | the speech language changed (commands, examples and the model follow it) |
 | `theme` | "light" / "dark" | after the theme was applied (components are already recoloured) |
 | `update_available` | UpdateInfo or None | newer release / info bar dismissed |
 | `update_check` | dict(info, manual, message) | an update check finished |
@@ -302,6 +303,22 @@ re-lays out forever (the window freezes at some widths). Use
 reserved=0)` wraps at "width minus reserved", `update(width)` from the
 `<Configure>` handler re-wraps with hysteresis (`layout.next_wraplength`:
 narrows at once, widens only after 32 px more room).
+
+### Speech language (`languages`)
+
+`src/languages.py` describes each spoken language: its Vosk model, the
+built-in command phrases, filler words, known mis-hearings, the "go to slide
+N" words and a number parser. Command names ("Next slide") and the interface
+stay English.
+
+- `app.language` is the active `languages.Language`; `app.language.example`
+  is a sample command for hints ("next slide", "próximo diapositivo").
+- `app.builtin_commands` gives the help rows of the active language.
+- `app.set_setting("language", code)` switches the engine tables and the
+  grammar, restarts a running capture with that language's model (offering
+  the download when it is missing) and emits `language`.
+- Text matching uses `languages.words()` (accented letters kept) and
+  `languages.fold()` (accents optional), never an `[a-z]` pattern.
 
 ### Window resizing (`ui.layout.Settler`, `ui.live_resize`)
 

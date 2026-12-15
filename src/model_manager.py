@@ -5,11 +5,17 @@ GUI calls :func:`download_model` (normally from a worker thread) and the model
 is stored in ``%APPDATA%\\PowerPointVoiceController\\models``. After that the
 app works fully offline.
 
+There is one model per speech language (:mod:`languages`). Every function
+works on the active language's model unless a :class:`languages.SpeechModel`
+is passed as ``model``; ``MODEL_NAME`` and friends describe the English model.
+
 This module has no GUI and no Vosk dependency, so it is cheap to import.
 
 Public API
 ----------
 - :data:`MODEL_NAME`, :data:`MODEL_URL`, :data:`MODEL_SHA256`, :data:`MODEL_SIZE`
+  (the English model)
+- :func:`current_model` -> the active language's ``SpeechModel``
 - :func:`find_model` -> ``Path | None``
 - :func:`is_installed` -> ``bool``
 - :func:`user_model_dir` -> ``Path`` (where downloads are installed)
@@ -31,18 +37,23 @@ import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
 
+import languages
 from app_paths import app_data_dir
 
-MODEL_NAME = "vosk-model-small-en-us-0.15"
-MODEL_URL = f"https://alphacephei.com/vosk/models/{MODEL_NAME}.zip"
+# The English model (the default language).
+MODEL_NAME = languages.ENGLISH.model.name
+MODEL_URL = languages.ENGLISH.model.url
 # SHA-256 of the zip file the app has been built and tested with.
-MODEL_SHA256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+MODEL_SHA256 = languages.ENGLISH.model.sha256
 # Approximate zip size (about 40 MB), used for progress when the server does
 # not send Content-Length.
-MODEL_SIZE = 41_000_000
+MODEL_SIZE = languages.ENGLISH.model.size
 
-# Files that must exist for a model folder to be usable.
+# Files that must exist for a model folder to be usable. Models come in two
+# layouts: am/ + conf/ folders (English) or everything at the top level
+# (vosk-model-small-pt-0.3).
 REQUIRED_FILES = ("am/final.mdl", "conf/model.conf")
+FLAT_REQUIRED_FILES = ("final.mdl", "mfcc.conf")
 
 CHUNK_SIZE = 64 * 1024
 USER_AGENT = "Mozilla/5.0 (compatible; model-downloader)"
@@ -72,22 +83,34 @@ def is_complete(path):
     if path is None:
         return False
     path = Path(path)
-    return all((path / name).is_file() for name in REQUIRED_FILES)
+    return any(
+        all((path / name).is_file() for name in layout)
+        for layout in (REQUIRED_FILES, FLAT_REQUIRED_FILES)
+    )
 
 
-def bundled_model_dir():
+def current_model():
+    """The SpeechModel of the active speech language."""
+    return languages.current().model
+
+
+def _spec(model):
+    return model if model is not None else current_model()
+
+
+def bundled_model_dir(model=None):
     """Model inside a PyInstaller bundle (builds that still bundle it), or None."""
     meipass = getattr(sys, "_MEIPASS", None)
     if getattr(sys, "frozen", False) and meipass:
-        return Path(meipass) / "models" / MODEL_NAME
+        return Path(meipass) / "models" / _spec(model).name
     return None
 
 
-def source_model_dir():
+def source_model_dir(model=None):
     """Model in the repository's ``models`` folder when running from source, or None."""
     if getattr(sys, "frozen", False):
         return None
-    return Path(__file__).resolve().parent.parent / "models" / MODEL_NAME
+    return Path(__file__).resolve().parent.parent / "models" / _spec(model).name
 
 
 def user_models_root():
@@ -97,37 +120,42 @@ def user_models_root():
     return root
 
 
-def user_model_dir():
+def user_model_dir(model=None):
     """Folder where a downloaded (or manually extracted) model is installed."""
-    return user_models_root() / MODEL_NAME
+    return user_models_root() / _spec(model).name
 
 
-def candidate_dirs():
+def candidate_dirs(model=None):
     """Places searched for a model, in priority order."""
-    candidates = [bundled_model_dir(), source_model_dir(), user_model_dir()]
+    if model is None:
+        candidates = [bundled_model_dir(), source_model_dir(), user_model_dir()]
+    else:
+        candidates = [bundled_model_dir(model), source_model_dir(model),
+                      user_model_dir(model)]
     return [c for c in candidates if c is not None]
 
 
-def find_model():
+def find_model(model=None):
     """Return the first complete model folder, or None if there is none."""
-    for candidate in candidate_dirs():
+    for candidate in candidate_dirs(model):
         if is_complete(candidate):
             return candidate
     return None
 
 
-def is_installed():
-    return find_model() is not None
+def is_installed(model=None):
+    return find_model(model) is not None
 
 
-def require_model():
+def require_model(model=None):
     """Return the model folder or raise :class:`ModelMissingError`."""
-    path = find_model()
+    spec = _spec(model)
+    path = find_model(model)
     if path is None:
         raise ModelMissingError(
             "The speech recognition model is not installed. It is downloaded "
-            f"once (about {MODEL_SIZE // 1_000_000} MB) and then works offline. "
-            f"To install it manually, extract {MODEL_NAME}.zip into "
+            f"once (about {spec.size // 1_000_000} MB) and then works offline. "
+            f"To install it manually, extract {spec.name}.zip into "
             f"{user_models_root()}"
         )
     return path
@@ -144,27 +172,28 @@ def _is_disk_full(exc):
     )
 
 
-def _friendly_os_error(exc, action):
+def _friendly_os_error(exc, action, model=None):
     if _is_disk_full(exc):
         return ModelDownloadError(
             "There is not enough free disk space to install the speech model "
-            f"(about {2 * MODEL_SIZE // 1_000_000} MB are needed). Free some "
+            f"(about {2 * _spec(model).size // 1_000_000} MB are needed). Free some "
             "space and try again."
         )
     return ModelDownloadError(f"Could not {action}: {exc}")
 
 
-def _fetch(url, dest, progress, cancel_event, timeout):
+def _fetch(url, dest, progress, cancel_event, timeout, model=None):
     """Stream ``url`` into ``dest``; return the SHA-256 hex digest."""
+    spec = _spec(model)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     digest = hashlib.sha256()
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             length = response.headers.get("Content-Length") if response.headers else None
             try:
-                total = int(length) if length else MODEL_SIZE
+                total = int(length) if length else spec.size
             except ValueError:
-                total = MODEL_SIZE
+                total = spec.size
             done = 0
             if progress:
                 progress(done, total)
@@ -191,7 +220,7 @@ def _fetch(url, dest, progress, cancel_event, timeout):
         raise ModelDownloadError(
             "Could not download the speech model. Check your internet "
             "connection and try again, or install the model manually "
-            f"(extract {MODEL_NAME}.zip into {user_models_root()})."
+            f"(extract {spec.name}.zip into {user_models_root()})."
         ) from exc
     except OSError as exc:
         raise _friendly_os_error(exc, "save the speech model") from exc
@@ -235,10 +264,11 @@ def _safe_extract(zip_path, dest):
         raise _friendly_os_error(exc, "extract the speech model") from exc
 
 
-def _locate_model_root(folder):
+def _locate_model_root(folder, model=None):
     """The model folder inside an extracted archive (top level or one level down)."""
-    if is_complete(folder / MODEL_NAME):
-        return folder / MODEL_NAME
+    name = _spec(model).name
+    if is_complete(folder / name):
+        return folder / name
     if is_complete(folder):
         return folder
     for child in folder.iterdir():
@@ -263,8 +293,8 @@ def _install(source, target):
         shutil.rmtree(old, ignore_errors=True)
 
 
-def download_model(progress=None, cancel_event=None, url=MODEL_URL,
-                   sha256=MODEL_SHA256, timeout=30):
+def download_model(progress=None, cancel_event=None, url=None,
+                   sha256=None, timeout=30, model=None):
     """Download, verify and install the model; return its folder.
 
     ``progress(done_bytes, total_bytes)`` is called as data arrives (from the
@@ -272,7 +302,13 @@ def download_model(progress=None, cancel_event=None, url=MODEL_URL,
     with :class:`ModelDownloadCancelled`. Every failure raises
     :class:`ModelDownloadError` with a message that can be shown to the user;
     partial files are always removed.
+
+    ``model`` (a languages.SpeechModel) defaults to the active language's
+    model; ``url`` and ``sha256`` default to that model's.
     """
+    spec = _spec(model)
+    url = spec.url if url is None else url
+    sha256 = spec.sha256 if sha256 is None else sha256
     if not url.lower().startswith("https://"):
         raise ModelDownloadError("The model can only be downloaded over HTTPS.")
 
@@ -281,13 +317,13 @@ def download_model(progress=None, cancel_event=None, url=MODEL_URL,
     except OSError as exc:
         raise _friendly_os_error(exc, "create the models folder") from exc
 
-    target = root / MODEL_NAME
+    target = root / spec.name
     token = uuid.uuid4().hex[:8]
-    part = root / f"{MODEL_NAME}.{token}.zip.part"
-    staging = root / f".{MODEL_NAME}.{token}.extract"
+    part = root / f"{spec.name}.{token}.zip.part"
+    staging = root / f".{spec.name}.{token}.extract"
 
     try:
-        actual = _fetch(url, part, progress, cancel_event, timeout)
+        actual = _fetch(url, part, progress, cancel_event, timeout, spec)
         if sha256 and actual.lower() != sha256.lower():
             raise ModelDownloadError(
                 "The downloaded speech model failed its integrity check "
@@ -299,7 +335,7 @@ def download_model(progress=None, cancel_event=None, url=MODEL_URL,
 
         staging.mkdir()
         _safe_extract(part, staging)
-        model_root = _locate_model_root(staging)
+        model_root = _locate_model_root(staging, spec)
         if model_root is None:
             raise ModelDownloadError(
                 "The downloaded archive does not contain a usable speech model."

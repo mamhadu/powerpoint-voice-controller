@@ -6,6 +6,7 @@ No tkinter here, so everything is unit-tested without a display
 import re
 
 import command_map
+import languages
 from user_aliases import normalize
 
 # Built-in commands are grouped by the first matching keyword of their
@@ -13,20 +14,21 @@ from user_aliases import normalize
 GROUPS = ("Navigation", "Screen", "Slideshow", "Other")
 
 _GROUP_KEYWORDS = (
-    ("Screen", ("black screen", "white screen", "resume", "blank")),
-    ("Slideshow", ("presentation", "slideshow", "slide show")),
+    ("Screen", ("black screen", "white screen", "resume", "blank",
+                "ecrã", "continuar", "retomar")),
+    ("Slideshow", ("presentation", "slideshow", "slide show",
+                   "apresentação")),
     ("Navigation", ("next", "previous", "slide", "first", "last",
-                    "beginning", "go back", "back")),
+                    "beginning", "go back", "back",
+                    "diapositivo", "seguinte", "anterior", "primeiro",
+                    "último", "início", "voltar")),
 )
 
 STEP_SEPARATOR = "  →  "   # "  ->  " with a real arrow
 
-_WORD = re.compile(r"[a-z0-9']+")
-
-
 def normalize_query(text):
     """Lower-case search words (punctuation and quotes ignored)."""
-    return _WORD.findall(str(text or "").lower())
+    return languages.words(text or "")
 
 
 def matches(query, *fields):

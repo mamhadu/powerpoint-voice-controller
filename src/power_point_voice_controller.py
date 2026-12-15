@@ -15,6 +15,7 @@ from pynput import keyboard
 from vosk import Model, KaldiRecognizer
 
 import actions
+import languages
 import model_manager
 import powerpoint
 import user_aliases
@@ -428,44 +429,24 @@ def _act(name, arg=None):
     return (actions.action(name, arg),)
 
 
-CMD_BLACK = "Black screen"
-CMD_WHITE = "White screen"
-CMD_RESUME = "Resume"
+CMD_BLACK = languages.BLACK
+CMD_WHITE = languages.WHITE
+CMD_RESUME = languages.RESUME
+
+# The tables below follow the active speech language (languages.py) and are
+# re-bound by set_language(). They start in English.
+LANGUAGE = languages.current()
 
 # (phrase, command name, steps). Phrases are matched after filler
 # words are removed, so "go to the beginning" == "go to beginning".
 # The first phrase listed for a command is its canonical phrase.
-COMMANDS = (
-    ("next slide", "Next slide", _act(actions.NEXT)),
-    ("previous slide", "Previous slide", _act(actions.PREVIOUS)),
-    ("first slide", "First slide", _act(actions.FIRST)),
-    ("last slide", "Last slide", _act(actions.LAST)),
-    ("go to beginning", "Go to beginning", _act(actions.FIRST)),
-    ("black screen", CMD_BLACK, _act(actions.BLACK)),
-    ("white screen", CMD_WHITE, _act(actions.WHITE)),
-    ("resume", CMD_RESUME, _act(actions.RESUME)),
-    ("go back", "Go back", _act(actions.BACK)),
-    ("start presentation", "Start presentation", _act(actions.START)),
-    ("end presentation", "End presentation", _act(actions.END)),
-    ("stop presentation", "End presentation", _act(actions.END)),
-)
+COMMANDS = ()
 
 # Words ignored when matching (politeness / articles).
-FILLER_WORDS = user_aliases.FILLER_WORDS
+FILLER_WORDS = frozenset()
 
 # Known Vosk mis-recognitions, per expected word.
-WORD_ALIASES = {
-    "slide": {"life", "flight", "night", "light", "slides", "slight", "side", "sled", "slice", "sly"},
-    "next": {"nest", "nex"},
-    "previous": {"previews", "preview", "pervious"},
-    "beginning": {"beginnings", "beginning's", "begining"},
-    "presentation": {"presentations", "presentation's"},
-    "black": {"blank", "blacks"},
-    "white": {"whites", "wight"},
-    "screen": {"screens"},
-    "first": {"fist"},
-    "back": {"bach"},
-}
+WORD_ALIASES = {}
 
 # Fuzzy (similarity) matching is only allowed for longer words;
 # short words must match exactly or via an alias.
@@ -477,25 +458,48 @@ FUZZY_MIN_RATIO = 0.80
 MAX_EXTRA_WORDS = 1
 
 # "go to slide N" / "slide N"
-GOTO_SLIDE_PREFIX = ("go", "to")
-GOTO_SLIDE_WORDS = {"slide", "slides"}
-MAX_SLIDE_NUMBER = 999
+GOTO_PREFIXES = ()
+GOTO_SLIDE_PREFIX = ()          # first entry of GOTO_PREFIXES
+GOTO_SLIDE_WORDS = frozenset()
+NUMBER_WORDS = ()
+MAX_SLIDE_NUMBER = languages.MAX_SLIDE_NUMBER
 
-_UNITS = {
-    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
-    "seven": 7, "eight": 8, "nine": 9,
-}
-_TEENS = {
-    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
-    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
-    "eighteen": 18, "nineteen": 19,
-}
-_TENS = {
-    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
-    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
-}
-# Vosk homophones of number words, only trusted as the last number word.
-_HOMOPHONES = {"to": 2, "too": 2, "for": 4, "won": 1, "ate": 8}
+
+def _bind_language(language):
+    """Point the matching tables at LANGUAGE (no side effects elsewhere)."""
+    global LANGUAGE, COMMANDS, FILLER_WORDS, WORD_ALIASES
+    global GOTO_PREFIXES, GOTO_SLIDE_PREFIX, GOTO_SLIDE_WORDS, NUMBER_WORDS
+    LANGUAGE = language
+    COMMANDS = tuple(
+        (phrase, name, _act(action)) for phrase, name, action in language.commands
+    )
+    FILLER_WORDS = language.fillers
+    WORD_ALIASES = language.word_aliases
+    GOTO_PREFIXES = language.goto_prefixes
+    GOTO_SLIDE_PREFIX = language.goto_prefixes[0]
+    GOTO_SLIDE_WORDS = language.slide_words
+    NUMBER_WORDS = language.number_words
+
+
+_bind_language(LANGUAGE)
+
+
+def set_language(code):
+    """Switch the spoken language (commands, grammar and model) to CODE.
+
+    Returns the Language now active. The recogniser picks up the new grammar
+    between utterances; a different model needs the capture restarted (the
+    GUI does that) because the loaded Vosk model belongs to one language.
+    """
+    language = languages.set_current(code)
+    _bind_language(language)
+    try:
+        import vocabulary
+        vocabulary.changed()
+    except Exception:
+        pass
+    return language
+
 
 # Extra matchers (e.g. the custom command map): fn(text) -> (name, steps)
 # or None. Consulted after user aliases, before the built-in commands.
@@ -585,8 +589,7 @@ user_aliases.set_target_validator(
 
 
 def tokenize(text):
-    words = re.findall(r"[a-z0-9']+", text.lower())
-    return [word for word in words if word not in FILLER_WORDS]
+    return [word for word in languages.words(text) if word not in FILLER_WORDS]
 
 
 def word_matches(heard, expected):
@@ -594,6 +597,10 @@ def word_matches(heard, expected):
         return True
 
     if heard in WORD_ALIASES.get(expected, ()):
+        return True
+
+    # Accents are optional (typed phrases, or a model spelling without them).
+    if languages.fold(heard) == languages.fold(expected):
         return True
 
     if len(expected) >= FUZZY_MIN_LENGTH:
@@ -604,75 +611,37 @@ def word_matches(heard, expected):
 
 
 def parse_number(words):
-    """Parse spoken digits/words (1..999) into an int, or None."""
-    if not words:
-        return None
+    """Parse spoken digits/words (1..999) in the active language, or None."""
+    return LANGUAGE.parse_number(list(words))
 
-    if len(words) == 1 and words[0].isdigit():
-        value = int(words[0])
-        return value if 1 <= value <= MAX_SLIDE_NUMBER else None
 
-    value = 0
-    rest = list(words)
-
-    # Optional hundreds: "[one|two|...] hundred" ("a" is a filler word).
-    if "hundred" in rest:
-        index = rest.index("hundred")
-
-        if index == 0:
-            hundreds = 1
-        elif index == 1 and rest[0] in _UNITS:
-            hundreds = _UNITS[rest[0]]
-        else:
-            return None
-
-        value = hundreds * 100
-        rest = rest[index + 1:]
-
-        if not rest:
-            return value
-
-    homophone = _HOMOPHONES
-    if len(rest) == 1:
-        word = rest[0]
-
-        if word in _UNITS:
-            return value + _UNITS[word]
-
-        if word in _TEENS:
-            return value + _TEENS[word]
-
-        if word in _TENS:
-            return value + _TENS[word]
-
-        if word in homophone:
-            return value + homophone[word]
-
-        return None
-
-    if len(rest) == 2 and rest[0] in _TENS:
-        last = rest[1]
-
-        if last in _UNITS:
-            return value + _TENS[rest[0]] + _UNITS[last]
-
-        if last in homophone:
-            return value + _TENS[rest[0]] + homophone[last]
-
+def _goto_rest(heard):
+    """Words after a "go to" prefix of the active language, or None."""
+    for prefix in GOTO_PREFIXES:
+        size = len(prefix)
+        if len(heard) > size and tuple(heard[:size]) == prefix:
+            return list(heard[size:])
     return None
+
+
+def _is_slide_word(word, fuzzy=False):
+    if word in GOTO_SLIDE_WORDS:
+        return True
+    return fuzzy and any(word_matches(word, t) for t in LANGUAGE.slide_targets)
 
 
 def match_slide_number(heard):
     """Match "go to slide N" / "slide N" -> (name, steps) or None."""
     words = list(heard)
+    rest = _goto_rest(words)
 
-    if len(words) >= 3 and tuple(words[:2]) == GOTO_SLIDE_PREFIX:
-        words = words[2:]
-        slide_ok = lambda w: w in GOTO_SLIDE_WORDS or word_matches(w, "slide")
+    if rest is not None and len(rest) >= 1:
+        words = rest
+        fuzzy = True
     else:
-        slide_ok = lambda w: w in GOTO_SLIDE_WORDS
+        fuzzy = False
 
-    if len(words) < 2 or not slide_ok(words[0]):
+    if len(words) < 2 or not _is_slide_word(words[0], fuzzy):
         return None
 
     number = parse_number(words[1:])
@@ -686,16 +655,16 @@ def match_slide_number(heard):
 def _match_goto_builtin(heard):
     """"go to the last slide" -> the built-in "last slide" command.
 
-    Only phrases of built-in commands ending in "slide" are accepted after
-    "go to", and they must match exactly (no extra words).
+    Only phrases of built-in commands ending in a slide word are accepted
+    after "go to", and they must match exactly (no extra words).
     """
-    if len(heard) < 3 or tuple(heard[:2]) != GOTO_SLIDE_PREFIX:
+    rest = _goto_rest(heard)
+    if rest is None or not rest:
         return None
 
-    rest = heard[2:]
-
     for phrase, _name, _steps in COMMANDS:
-        if phrase.endswith(" slide"):
+        tokens = tokenize(phrase)
+        if len(tokens) > 1 and tokens[-1] in GOTO_SLIDE_WORDS:
             builtin = _match_phrase(rest, phrase)
 
             if builtin is not None:
@@ -710,7 +679,7 @@ def _match_phrase(heard, wanted):
         if wanted is not None and phrase != wanted:
             continue
 
-        expected = phrase.split()
+        expected = tokenize(phrase)
         size = len(expected)
         extra = 0 if wanted is not None else MAX_EXTRA_WORDS
 

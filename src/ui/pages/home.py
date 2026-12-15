@@ -120,6 +120,7 @@ class HomePage(ui.Page):
         self.subscribe("heard", self._on_heard)
         self.subscribe("slide", self._on_slide)
         self.subscribe("settings", self._on_settings)
+        self.subscribe("language", lambda _l: self._on_state(self.app.state))
         self.every(LEVEL_MS, self._tick_level)
         self.every(CLOCK_MS, self._tick_clock)
 
@@ -284,7 +285,8 @@ class HomePage(ui.Page):
         self._state = state
         self.ring.set_state(state)
         self.state_label.configure(text=logic.state_title(state))
-        self.state_desc.configure(text=logic.state_description(state))
+        self.state_desc.configure(text=logic.state_description(
+            state, self.app.language.example))
         try:
             voice = self.app.voice_enabled
         except Exception:

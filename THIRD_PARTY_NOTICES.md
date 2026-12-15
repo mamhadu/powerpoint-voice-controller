@@ -8,6 +8,7 @@ component remains under its own license, reproduced in full below.
 |---|---|---|---|
 | [Vosk](https://github.com/alphacep/vosk-api) | 0.3.45 | Apache License 2.0 | Alpha Cephei Inc |
 | Vosk model `vosk-model-small-en-us-0.15` | 0.15 | Apache License 2.0 (see note) | Alpha Cephei Inc |
+| Vosk model `vosk-model-small-pt-0.3` (Portuguese, only when chosen) | 0.3 | Apache License 2.0 (see note) | Alpha Cephei Inc |
 | [sounddevice](https://github.com/spatialaudio/python-sounddevice) | 0.5.6 | MIT | Matthias Geier |
 | [PyAutoGUI](https://github.com/asweigart/pyautogui) | 0.9.54 | BSD 3-Clause | Al Sweigart |
 | [pynput](https://github.com/moses-palmer/pynput) | 1.8.2 | LGPL 3.0 | Moses Palmér |
@@ -20,10 +21,10 @@ component remains under its own license, reproduced in full below.
 
 Notes:
 
-- **Vosk model:** distributed by Alpha Cephei. It is not included in the
-  executable: the app downloads it from <https://alphacephei.com/vosk/models>
-  on first run (checked against a pinned SHA-256). That listing is the
-  authoritative source for the model's license terms.
+- **Vosk models:** distributed by Alpha Cephei. They are not included in the
+  executable: the app downloads the model of the chosen speech language from
+  <https://alphacephei.com/vosk/models> (checked against a pinned SHA-256).
+  That listing is the authoritative source for the models' license terms.
 - **pynput (LGPL 3.0):** used unmodified as a separate library. Its source code
   is available at the link above, and this project's own source is public so the
   application can be rebuilt with a different version of pynput.

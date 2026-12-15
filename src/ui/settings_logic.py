@@ -6,6 +6,7 @@
 """
 from dataclasses import dataclass, field
 
+import languages
 import settings as settings_store
 
 REPO_URL = "https://github.com/mamhadu/powerpoint-voice-controller"
@@ -39,6 +40,22 @@ def position_key(label, default="top-right"):
     for key in settings_store.OVERLAY_POSITIONS:
         if position_label(key) == label or key == label:
             return key
+    return default
+
+
+def language_label(code):
+    """Display name of a speech language code ("pt-PT" -> its own name)."""
+    return languages.get(code).name
+
+
+def language_labels():
+    return [name for _code, name in languages.names()]
+
+
+def language_key(label, default=languages.DEFAULT):
+    for code, name in languages.names():
+        if label in (name, code):
+            return code
     return default
 
 
