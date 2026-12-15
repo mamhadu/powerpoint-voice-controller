@@ -30,6 +30,12 @@ from power_point_voice_controller import match_command  # noqa: E402
         ("blank screen", "Black screen"),
         ("resume", "Resume"),
         ("start presentation", "Start presentation"),
+        ("white screen", "White screen"),
+        ("whites screen", "White screen"),
+        ("white screen please", "White screen"),
+        ("go back", "Go back"),
+        ("go back please", "Go back"),
+        ("go to the last slide", "Last slide"),
     ],
 )
 def test_commands_are_recognised(text, expected):
@@ -58,6 +64,12 @@ def test_commands_are_recognised(text, expected):
         "i will resume the work later",
         "last",
         "first",
+        "white",
+        "go",
+        "back",
+        "go back to work tomorrow",
+        "go to bed",
+        "the white house",
     ],
 )
 def test_unrelated_speech_is_ignored(text):

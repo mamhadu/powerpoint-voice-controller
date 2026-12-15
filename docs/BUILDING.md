@@ -8,19 +8,22 @@ and the build steps are also in the header of [requirements.txt](../requirements
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt     # Python packages (vosk, sounddevice, ...)
-.\scripts\download_model.ps1        # Vosk speech model (not a pip package)
 .\scripts\build_exe.bat             # -> dist\PowerPointVoiceController.exe
 ```
 
-The model is bundled inside the executable, so nothing else needs to be
-copied. Windows SmartScreen or antivirus may warn about unsigned
-self-built executables.
+The speech model is **not** bundled inside the executable, and the build does
+not need it. On first run the app downloads it once (about 40 MB) into
+`%APPDATA%\PowerPointVoiceController\models` and verifies its SHA-256 (see
+`src/model_manager.py`); after that it works offline. To run from source
+without that download, use `.\scripts\download_model.ps1`, which puts the
+model in `models\` and checks the same checksum. Windows SmartScreen or
+antivirus may warn about unsigned self-built executables.
 
 ## Dependencies
 
 | Dependency | Why |
 |---|---|
-| `vosk` + model `vosk-model-small-en-us-0.15` | Offline speech recognition |
+| `vosk` + model `vosk-model-small-en-us-0.15` | Offline speech recognition (model downloaded on first run, not bundled) |
 | `sounddevice` | Microphone capture |
 | `PyAutoGUI` | Sends the slide-control key presses |
 | `pywin32` | Foreground window detection, COM initialisation |

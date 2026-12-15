@@ -7,6 +7,9 @@ name: Release
 # the release notes are generated from the commit messages since the previous
 # release (scripts/release_notes.py). A release can also be started by hand
 # from the Actions tab (workflow_dispatch).
+#
+# The Vosk speech model is not bundled: the app downloads it on first run, so
+# this workflow neither downloads nor caches it.
 
 on:
   push:
@@ -16,7 +19,6 @@ on:
       - "assets/**"                     # icon and bundled images
       - "requirements.txt"              # runtime dependencies (pinned)
       - "scripts/build.ps1"             # how the exe is built
-      - "scripts/download_model.ps1"    # how the speech model is fetched
       - "THIRD_PARTY_NOTICES.md"        # bundled inside the exe
   workflow_dispatch:
 
@@ -49,16 +51,6 @@ jobs:
 
       - name: Run tests
         run: pytest -q
-
-      - name: Cache Vosk model
-        uses: actions/cache@v6
-        with:
-          path: models/vosk-model-small-en-us-0.15
-          key: vosk-model-small-en-us-0.15
-
-      - name: Download Vosk model
-        shell: pwsh
-        run: ./scripts/download_model.ps1
 
       - name: Determine version
         run: |

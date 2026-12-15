@@ -1,8 +1,8 @@
 # Third-party notices
 
 PowerPoint Voice Controller itself is released under the [MIT License](LICENSE).
-The application bundles the following third-party software. Each component
-remains under its own license, reproduced in full below.
+The application bundles or uses the following third-party software. Each
+component remains under its own license, reproduced in full below.
 
 | Component | Version | License | Copyright |
 |---|---|---|---|
@@ -18,9 +18,10 @@ remains under its own license, reproduced in full below.
 
 Notes:
 
-- **Vosk model:** distributed by Alpha Cephei. Its listing on
-  <https://alphacephei.com/vosk/models> is the authoritative source for the
-  model's license terms.
+- **Vosk model:** distributed by Alpha Cephei. It is not included in the
+  executable: the app downloads it from <https://alphacephei.com/vosk/models>
+  on first run (checked against a pinned SHA-256). That listing is the
+  authoritative source for the model's license terms.
 - **pynput (LGPL 3.0):** used unmodified as a separate library. Its source code
   is available at the link above, and this project's own source is public so the
   application can be rebuilt with a different version of pynput.

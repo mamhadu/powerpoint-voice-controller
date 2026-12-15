@@ -7,17 +7,18 @@
 #   1. py -m venv .venv
 #      .\.venv\Scripts\Activate.ps1
 #   2. pip install -r requirements.txt          (this file)
-#   3. .\scripts\download_model.ps1             (speech model, see below)
-#   4. .\scripts\build_exe.bat                  (creates dist\PowerPointVoiceController.exe)
+#   3. .\scripts\build_exe.bat                  (creates dist\PowerPointVoiceController.exe)
 #
 # Run from source instead of building:  python src\power_point_voice_gui.py
 #
 # NOT INSTALLABLE WITH PIP
 #
-#   * Vosk speech model "vosk-model-small-en-us-0.15" (the voice package).
-#     scripts\download_model.ps1 downloads it into models\ - or get it from
-#     https://alphacephei.com/vosk/models and extract it so that
-#     models\vosk-model-small-en-us-0.15\am\final.mdl exists.
+#   * Vosk speech model "vosk-model-small-en-us-0.15" (the voice package,
+#     about 40 MB). It is NOT built into the exe: the app downloads it on
+#     first run, checks its SHA-256 and stores it in
+#     %APPDATA%\PowerPointVoiceController\models. When running from source,
+#     .\scripts\download_model.ps1 puts it in models\ instead (optional, the
+#     app can also download it itself).
 #   * Tcl/Tk (for the Tkinter GUI) ships with the python.org installer; keep
 #     the "tcl/tk and IDLE" option ticked when installing Python.
 #

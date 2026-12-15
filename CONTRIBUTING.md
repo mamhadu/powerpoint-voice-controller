@@ -6,16 +6,21 @@
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-.\scripts\download_model.ps1
 pytest
+.\scripts\download_model.ps1   # only to run the app from source
 ```
+
+The tests and the build do not need the speech model. The released exe
+downloads it on first run (`src/model_manager.py`); `download_model.ps1`
+puts it in `models\` for running from source and verifies the same SHA-256
+as `MODEL_SHA256`. If you change the model, update both.
 
 ## Commit messages and releases
 
 A push to `main` is built and published automatically as a new GitHub release
 (with the executable attached) **only if it changes something that ends up in
-the app**: `src/`, `assets/`, `requirements.txt`, `scripts/build.ps1`,
-`scripts/download_model.ps1` or `THIRD_PARTY_NOTICES.md`. Changes to docs,
+the app**: `src/`, `assets/`, `requirements.txt`, `scripts/build.ps1` or
+`THIRD_PARTY_NOTICES.md`. Changes to docs,
 tests, CI configuration or release tooling do not create a release. A release
 can also be started by hand from the Actions tab ("Release" -> "Run workflow").
 **The release notes are written from your commit messages**, so make them
