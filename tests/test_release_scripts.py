@@ -116,3 +116,15 @@ def test_download_script_verifies_the_same_checksum():
     assert model_manager.MODEL_SHA256 in script
     assert model_manager.MODEL_NAME in script
     assert "Get-FileHash" in script
+
+
+def test_build_bundles_the_theme_and_the_lazily_imported_pages():
+    build = (ROOT / "scripts" / "build.ps1").read_text(encoding="utf-8")
+    # sv-ttk's Tcl files and sprite sheets are data files, and the pages are
+    # imported by name (ui/pages/__init__.py), so PyInstaller must be told.
+    assert "--collect-data sv_ttk" in build
+    for page in sorted((ROOT / "src" / "ui" / "pages").glob("*.py")):
+        if page.stem != "__init__":
+            assert f"--hidden-import ui.pages.{page.stem}" in build, page.stem
+    requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    assert "sv-ttk==" in requirements and "pywinstyles==" in requirements

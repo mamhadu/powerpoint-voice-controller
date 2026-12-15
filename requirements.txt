@@ -45,5 +45,11 @@ pystray==0.19.5
 # Image support for the tray icon (needed by pystray and scripts/make_icon.py)
 Pillow==13.0.0
 
+# Windows 11 look of the GUI: Sun Valley ttk theme (tcl + sprite images)
+sv-ttk==2.6.1
+
+# Windows 11 window styling (Mica backdrop of the title bar and frame)
+pywinstyles==1.8
+
 # Packages the app into a single .exe
 pyinstaller==6.22.3

@@ -26,6 +26,9 @@ foreach ($p in "assets\icon.ico", "assets\icon.png") {
     if (-not (Test-Path $p)) { throw "Missing $p. Run python scripts\make_icon.py." }
 }
 
+# The pages (src\ui\pages\*.py) are imported by name, so each one is listed
+# as a hidden import below (tests\test_release_scripts.py checks the list).
+
 # A virtual environment can fail to locate Tcl/Tk; point at the base install.
 $base = (& $py -c "import sys; print(sys.base_prefix)").Trim()
 if (Test-Path "$base\tcl\tcl8.6") {
@@ -48,6 +51,14 @@ Write-Host "[4/4] Building the executable..."
     --collect-all pyautogui `
     --collect-submodules pystray `
     --collect-all win32 `
+    --collect-data sv_ttk `
+    --hidden-import sv_ttk `
+    --hidden-import pywinstyles `
+    --hidden-import ui.pages.home `
+    --hidden-import ui.pages.commands `
+    --hidden-import ui.pages.activity `
+    --hidden-import ui.pages.settings `
+    --hidden-import ui.pages.onboarding `
     --hidden-import win32gui `
     --hidden-import win32timezone `
     --hidden-import pythoncom `

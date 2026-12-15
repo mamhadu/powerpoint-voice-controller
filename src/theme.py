@@ -1,34 +1,39 @@
-"""Colour palettes, Windows theme detection and title-bar helpers."""
+"""Windows theme detection, title-bar helpers and the legacy colour dict.
+
+The design tokens live in ui/tokens.py and the ttk styling in ui/theme.py;
+this module keeps the display-free helpers shared by the dialogs.
+"""
 
 APPS_USE_LIGHT_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 APPS_USE_LIGHT_VALUE = "AppsUseLightTheme"
 
-PALETTES = {
-    "light": {
-        "bg": "#f0f0f0", "fg": "#1a1a1a", "muted": "#555555",
-        "field_bg": "#ffffff", "field_fg": "#1a1a1a",
-        "button_bg": "#e1e1e1", "button_active": "#d0d0d0",
-        "border": "#b5b5b5", "select_bg": "#0078d4", "select_fg": "#ffffff",
-        "log_bg": "#ffffff", "log_fg": "#1e1e1e",
-        "log_recognized": "#0b5cad", "log_command": "#1a7f2e",
-        "log_error": "#c0392b",
-        "trough": "#d9d9d9", "zone": "#c3d9f0", "indicator_outline": "#555555",
-        "banner_bg": "#fff4ce", "banner_fg": "#3b3000",
-        "overlay_bg": "#202020", "overlay_fg": "#ffffff",
-    },
-    "dark": {
-        "bg": "#202124", "fg": "#e8eaed", "muted": "#9aa0a6",
-        "field_bg": "#2b2d31", "field_fg": "#e8eaed",
-        "button_bg": "#3a3d42", "button_active": "#4a4e54",
-        "border": "#555a60", "select_bg": "#3b78c4", "select_fg": "#ffffff",
-        "log_bg": "#1e1e1e", "log_fg": "#d4d4d4",
-        "log_recognized": "#9cdcfe", "log_command": "#6ad66a",
-        "log_error": "#f48771",
-        "trough": "#33363b", "zone": "#2f4a66", "indicator_outline": "#888888",
-        "banner_bg": "#4a4020", "banner_fg": "#fbeebd",
-        "overlay_bg": "#2b2d31", "overlay_fg": "#ffffff",
-    },
-}
+def _legacy_palette(name):
+    """Flat colour dict (old key names) built from the design tokens.
+
+    Still used by the Toplevel dialogs (model download, command editor,
+    profile import) for their classic Tk widgets.
+    """
+    from ui import tokens
+
+    t = tokens.PALETTES[name]
+    return {
+        "bg": t["base"], "fg": t["text_primary"],
+        "muted": t["text_secondary"],
+        "field_bg": t["layer2"], "field_fg": t["text_primary"],
+        "button_bg": t["card"], "button_active": t["nav_hover"],
+        "border": t["border"], "select_bg": t["accent"],
+        "select_fg": t["on_accent"],
+        "log_bg": t["layer2"], "log_fg": t["text_primary"],
+        "log_recognized": t["accent_text"], "log_command": t["listening"],
+        "log_error": t["error"],
+        "trough": t["meter_trough"], "zone": t["meter_zone"],
+        "indicator_outline": t["text_secondary"],
+        "banner_bg": t["caution_bg"], "banner_fg": t["caution_fg"],
+        "overlay_bg": t["toast_bg"], "overlay_fg": t["toast_fg"],
+    }
+
+
+PALETTES = {name: _legacy_palette(name) for name in ("light", "dark")}
 
 
 def palette(name):
@@ -89,75 +94,6 @@ def toplevel_hwnd(widget):
         return ctypes.windll.user32.GetParent(wid) or wid
     except Exception:
         return 0
-
-
-def apply_ttk_theme(style, root, colors):
-    """Configure ttk (clam) and classic Tk option defaults with `colors`."""
-    style.theme_use("clam")
-    c = colors
-
-    style.configure(".", background=c["bg"], foreground=c["fg"],
-                    fieldbackground=c["field_bg"], bordercolor=c["border"],
-                    lightcolor=c["bg"], darkcolor=c["bg"],
-                    troughcolor=c["trough"], focuscolor=c["bg"],
-                    insertcolor=c["fg"], selectbackground=c["select_bg"],
-                    selectforeground=c["select_fg"])
-    style.configure("TFrame", background=c["bg"])
-    style.configure("TLabel", background=c["bg"], foreground=c["fg"])
-    style.configure("Muted.TLabel", background=c["bg"], foreground=c["muted"])
-    style.configure("TLabelframe", background=c["bg"], bordercolor=c["border"])
-    style.configure("TLabelframe.Label", background=c["bg"],
-                    foreground=c["fg"])
-    style.configure("TButton", background=c["button_bg"], foreground=c["fg"],
-                    bordercolor=c["border"], padding=(10, 4))
-    style.map("TButton",
-              background=[("disabled", c["bg"]),
-                          ("pressed", c["button_active"]),
-                          ("active", c["button_active"])],
-              foreground=[("disabled", c["muted"])])
-    style.configure("TCheckbutton", background=c["bg"], foreground=c["fg"],
-                    indicatorbackground=c["field_bg"],
-                    indicatorforeground=c["fg"])
-    style.map("TCheckbutton",
-              background=[("active", c["bg"])],
-              indicatorbackground=[("selected", c["field_bg"]),
-                                   ("active", c["field_bg"])],
-              foreground=[("disabled", c["muted"])])
-    style.configure("TNotebook", background=c["bg"], bordercolor=c["border"])
-    style.configure("TNotebook.Tab", background=c["button_bg"],
-                    foreground=c["fg"], padding=(12, 4))
-    style.map("TNotebook.Tab",
-              background=[("selected", c["bg"]), ("active", c["button_active"])],
-              foreground=[("selected", c["fg"])])
-    style.configure("TCombobox", fieldbackground=c["field_bg"],
-                    background=c["button_bg"], foreground=c["field_fg"],
-                    arrowcolor=c["fg"], bordercolor=c["border"],
-                    selectbackground=c["field_bg"],
-                    selectforeground=c["field_fg"])
-    style.map("TCombobox",
-              fieldbackground=[("readonly", c["field_bg"])],
-              foreground=[("readonly", c["field_fg"])],
-              background=[("active", c["button_active"])])
-    style.configure("TEntry", fieldbackground=c["field_bg"],
-                    foreground=c["field_fg"])
-    style.configure("TScrollbar", background=c["button_bg"],
-                    troughcolor=c["trough"], bordercolor=c["border"],
-                    arrowcolor=c["fg"])
-    style.map("TScrollbar", background=[("active", c["button_active"])])
-    style.configure("Error.TLabel", background=c["bg"],
-                    foreground=c["log_error"])
-    style.configure("Ok.TLabel", background=c["bg"],
-                    foreground=c["log_command"])
-    style.configure("Banner.TFrame", background=c["banner_bg"])
-    style.configure("Banner.TLabel", background=c["banner_bg"],
-                    foreground=c["banner_fg"])
-
-    root.configure(background=c["bg"])
-    # Drop-down list of comboboxes created from now on.
-    root.option_add("*TCombobox*Listbox.background", c["field_bg"])
-    root.option_add("*TCombobox*Listbox.foreground", c["field_fg"])
-    root.option_add("*TCombobox*Listbox.selectBackground", c["select_bg"])
-    root.option_add("*TCombobox*Listbox.selectForeground", c["select_fg"])
 
 
 def restyle_combobox_popdown(combobox, colors):
