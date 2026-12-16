@@ -234,10 +234,21 @@ class App:
         if self.settings.start_minimized:
             self.hide_window()
 
+        self._start_or_offer_model()
+
+    def _start_or_offer_model(self):
+        """At startup: auto-start, or offer the model download when missing.
+
+        During the first-run setup (also after a reset) nothing is offered:
+        the setup lets the user choose the language first."""
         if self.model_missing:
             # Auto-start resumes once the model has been downloaded.
             self.pending_start = self.settings.auto_start
-            self.root.after(300, self.show_model_dialog)
+            if self.in_setup:
+                print("[INFO] No speech model installed yet; choose a "
+                      "language in the setup.")
+            else:
+                self.root.after(300, self.show_model_dialog)
         elif self.settings.auto_start:
             self.start()
 
@@ -268,6 +279,17 @@ class App:
         self.emit("settings", attribute)
 
     @property
+    def in_setup(self):
+        """True until the first-run setup was finished or skipped."""
+        return not self.settings.onboarding_done
+
+    @staticmethod
+    def any_model_installed():
+        """True when a speech model of any language is installed."""
+        return any(status["path"] is not None
+                   for status in model_manager.installed_models())
+
+    @property
     def language(self):
         """The active speech language (languages.Language)."""
         return languages.current()
@@ -291,7 +313,9 @@ class App:
             self.restart_pending = True
             self.stop()
             self._restart_when_stopped()
-        elif self.model_missing and self.services_started:
+        elif (self.model_missing and self.services_started
+              and not self.in_setup):
+            # In the setup the user downloads with its own button.
             self.pending_start = False
             self.show_model_dialog()
 

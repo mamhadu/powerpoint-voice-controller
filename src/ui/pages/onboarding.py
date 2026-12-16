@@ -1,6 +1,7 @@
 """First-run onboarding: a three-step setup in one centred card.
 
-    1. Welcome      what the app does + speech model status (download)
+    1. Welcome      what the app does; choose the speech language and
+                    download its model (nothing is downloaded by itself)
     2. Microphone   pick the microphone, watch the level bar, start listening
     3. Try it       say "next slide": a big green check when a command ran
 
@@ -114,6 +115,7 @@ class OnboardingPage(ui.Page):
 
         self._show_step(0)
         self.subscribe("model", lambda _p: self._update_model())
+        self.subscribe("language", lambda _p: self._update_model())
         self.subscribe("devices", lambda _p: self._update_devices())
         self.subscribe("state", lambda _p: self._update_state())
         self.subscribe("heard", self._on_heard)
@@ -144,11 +146,38 @@ class OnboardingPage(ui.Page):
         self._text(frame, "Move through your slides by voice: say \"next "
                           "slide\" or \"previous slide\" while you present. "
                           "Recognition runs offline, on this computer.")
-        self._text(frame, "Setup takes a minute: choose your microphone, "
-                          "then try a command.", pady=(px(8), 0))
+        self._text(frame, "Setup takes a minute: choose the language you "
+                          "will speak, your microphone, then try a "
+                          "command.", pady=(px(8), 0))
+
+        # Speech language: picks which model the Download button gets.
+        pick = ttk.Frame(frame, style="CardBody.TFrame")
+        pick.pack(fill="x", pady=(px(20), 0))
+        icons.make_label(pick, "language", size=20,
+                         style="Card.Secondary.TLabel").pack(
+            side="left", padx=(0, px(12)))
+        ttk.Label(pick, text="I will speak", style="Card.BodyStrong.TLabel"
+                  ).pack(side="left")
+        self.language_var = tk.StringVar(
+            value=logic.language_label(self.app.settings.language))
+        self.language_combo = ttk.Combobox(
+            pick, textvariable=self.language_var,
+            values=logic.language_labels(), state="readonly", width=22,
+            style="Card.TCombobox")
+        self.language_combo.pack(side="right")
+        self.language_combo.bind("<<ComboboxSelected>>",
+                                 self._language_selected)
+
+        self.no_model_warning = ttk.Label(
+            frame, style="Card.Warning.TLabel", justify="left",
+            wraplength=self.wrap,
+            text="No speech model (voice pack) is installed yet. Choose the "
+                 "language above and download its model; you can continue "
+                 "the setup in the meantime.")
 
         box = ttk.Frame(frame, style="CardBody.TFrame")
-        box.pack(fill="x", pady=(px(20), 0))
+        box.pack(fill="x", pady=(px(16), 0))
+        self.model_box = box
         self.model_icon = icons.make_label(box, "completed", size=20,
                                            style="Card.Success.TLabel")
         self.model_icon.pack(side="left", padx=(0, px(12)))
@@ -165,20 +194,43 @@ class OnboardingPage(ui.Page):
         self._update_model()
         return frame
 
+    def _language_selected(self, _event=None):
+        code = logic.language_key(self.language_var.get())
+        if code != self.app.settings.language:
+            self.app.set_setting("language", code)
+        self._update_model()
+
     def _update_model(self):
+        language = self.app.language
+        if hasattr(self, "language_var"):
+            self.language_var.set(language.name)
+        megabytes = max(1, round(language.model.size / 1_000_000))
+        try:
+            none_installed = not self.app.any_model_installed()
+        except Exception:
+            none_installed = self.app.model_missing
+        if none_installed:
+            if not self.no_model_warning.winfo_ismapped():
+                self.no_model_warning.pack(anchor="w", pady=(self.px(12), 0),
+                                           before=self.model_box)
+        else:
+            self.no_model_warning.pack_forget()
         if self.app.model_missing:
             self.model_icon.configure(text=icons.text_for(self, "download"),
                                       style="Card.Warning.TLabel")
-            self.model_title.configure(text="Speech model needed")
+            self.model_title.configure(
+                text=f"{language.name} speech model needed")
             self.model_text.configure(
-                text="A one-time download (about 40 MB) of the offline "
-                     "English model.")
+                text=f"A one-time download of about {megabytes} MB "
+                     f"({language.model.name}); after that it works "
+                     "offline.")
             if not self.model_button.winfo_ismapped():
                 self.model_button.pack(side="right")
         else:
             self.model_icon.configure(text=icons.text_for(self, "completed"),
                                       style="Card.Success.TLabel")
-            self.model_title.configure(text="Speech model installed")
+            self.model_title.configure(
+                text=f"{language.name} speech model installed")
             self.model_text.configure(text="Ready to recognise your voice.")
             self.model_button.pack_forget()
 

@@ -229,11 +229,13 @@ the speech model is not included and is downloaded on first run.
 
 ## Speech model, first run and offline use
 
-On first run the app opens the first-run setup and shows a **Download the
-speech model** dialog: the Vosk
-speech model (`vosk-model-small-en-us-0.15`, about 40 MB) is downloaded
-**once** from [alphacephei.com](https://alphacephei.com/vosk/models). The
-dialog shows the progress in MB and can be cancelled; if the download fails
+On first run (and after **Reset the app**) the setup says that no speech
+model is installed yet and asks which language you will speak; nothing is
+downloaded until you press **Download**. The chosen language's Vosk speech
+model (`vosk-model-small-en-us-0.15`, about 40 MB, or
+`vosk-model-small-pt-0.3`, about 32 MB) is then downloaded **once** from
+[alphacephei.com](https://alphacephei.com/vosk/models). You can continue the
+setup while it downloads. The download dialog shows the progress in MB and can be cancelled; if the download fails
 it explains why and offers **Retry**, together with the folder for a manual
 install. Before it is installed the file is checked against a pinned SHA-256
 checksum, and leftovers of an interrupted download are removed at the next

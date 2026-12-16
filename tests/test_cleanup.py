@@ -248,3 +248,41 @@ def test_app_reset_erases_data_and_closes_without_saving(app, data_dir):
     assert not (data_dir / "settings.json").exists()
     assert json.dumps(settings_store.load().__dict__) == json.dumps(
         settings_store.Settings().__dict__)
+
+
+# ---------------- first run after a reset ----------------
+
+def test_first_run_does_not_open_the_english_download(app, monkeypatch):
+    opened = []
+    monkeypatch.setattr(app, "show_model_dialog", lambda *a, **k: opened.append(1))
+    app.settings.onboarding_done = False
+    app.settings.auto_start = False
+    app.model_missing = True
+    monkeypatch.setattr(app.root, "after", lambda _ms, fn, *a: fn(*a))
+    app._start_or_offer_model()
+    assert opened == []
+    assert app.any_model_installed() is False
+
+    app.settings.onboarding_done = True          # a normal later start
+    app._start_or_offer_model()
+    assert opened == [1]
+
+
+def test_choosing_a_language_in_setup_does_not_open_the_dialog(app, monkeypatch):
+    opened = []
+    monkeypatch.setattr(app, "show_model_dialog", lambda *a, **k: opened.append(1))
+    app.settings.onboarding_done = False
+    app.services_started = True
+    app.set_setting("language", "pt-PT")
+    assert opened == []
+    assert app.language.code == "pt-PT"
+    assert app.model_missing is True
+
+
+def test_after_setup_a_language_switch_still_offers_the_download(app, monkeypatch):
+    opened = []
+    monkeypatch.setattr(app, "show_model_dialog", lambda *a, **k: opened.append(1))
+    app.settings.onboarding_done = True
+    app.services_started = True
+    app.set_setting("language", "pt-PT")
+    assert opened == [1]
