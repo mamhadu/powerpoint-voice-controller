@@ -302,22 +302,27 @@ class App:
     def _apply_language(self):
         """Switch commands, grammar and model to settings.language.
 
-        A running capture is restarted with the new model; when that model is
-        not installed yet, start() offers the download."""
+        A running capture is restarted with the new model. When that model is
+        not installed yet nothing pops up: listening stops, the Download
+        buttons (Settings, setup) fetch the model, and listening resumes once
+        it is installed."""
+        was_running = self.is_running()
         language = engine.set_language(self.settings.language)
         print(f"[VOICE] Speech language: {language.name}")
         self.model_missing = not model_manager.is_installed()
         self.emit("language", language)
         self.emit("model", {"installed": not self.model_missing})
-        if self.is_running():
+        if self.model_missing:
+            if was_running:
+                self.stop()
+            self.restart_pending = False
+            self.pending_start = was_running
+            print(f"[INFO] The {language.name} speech model is not installed; "
+                  "download it in Settings.")
+        elif was_running:
             self.restart_pending = True
             self.stop()
             self._restart_when_stopped()
-        elif (self.model_missing and self.services_started
-              and not self.in_setup):
-            # In the setup the user downloads with its own button.
-            self.pending_start = False
-            self.show_model_dialog()
 
     def _restart_when_stopped(self):
         if self.quitting or not self.restart_pending:

@@ -176,7 +176,7 @@ Type in **Find a setting** to filter the list.
 | Option | What it does |
 |---|---|
 | App theme | System (follows Windows), light or dark |
-| Speech language | The language you speak commands in: English (US) or Português (Portugal); switching while listening restarts capture with that language's model, downloading it first if needed |
+| Speech language | The language you speak commands in: English (US) or Português (Portugal); switching while listening restarts capture with that language's model. If that model is not installed, nothing pops up: **Offline speech model** shows a **Download** button, and listening resumes once it is downloaded |
 | Start listening when the app opens | Starts capture automatically with the last microphone (default on) |
 | Start minimized to the tray | Hides the window to the tray at launch |
 | Keep running in the tray when closed | The close button hides the window; use the tray menu to quit. Off = close quits |
