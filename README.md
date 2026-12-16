@@ -105,6 +105,12 @@ Words such as "por favor", "se faz favor", "o", "a" or "agora" are ignored,
 accents are optional when you type an alias or custom command, and both
 "dezasseis" and "dezesseis" (and the like) are understood.
 
+The setup, the Home page and the help follow the chosen language (the setup
+asks you to say "próximo slide" in Portuguese). An alias you made for a
+built-in command in one language keeps working after you switch: "go ahead"
+-> "next slide" still moves to the next slide in Portuguese. Its words must
+still be recognisable by the active language's model.
+
 **How commands reach PowerPoint:** while a slideshow is running, commands are
 sent to PowerPoint directly (COM automation), so they work even when another
 window has the focus, for example your notes or a browser on the laptop

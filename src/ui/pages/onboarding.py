@@ -3,7 +3,8 @@
     1. Welcome      what the app does; choose the speech language and
                     download its model (nothing is downloaded by itself)
     2. Microphone   pick the microphone, watch the level bar, start listening
-    3. Try it       say "next slide": a big green check when a command ran
+    3. Try it       say the language's example ("next slide", "próximo
+                    slide"): a big green check when a command ran
 
 The shell opens this page first while settings.onboarding_done is False
 (should_show_first). Finish or Skip sets onboarding_done and goes Home;
@@ -115,7 +116,7 @@ class OnboardingPage(ui.Page):
 
         self._show_step(0)
         self.subscribe("model", lambda _p: self._update_model())
-        self.subscribe("language", lambda _p: self._update_model())
+        self.subscribe("language", lambda _p: self._on_language())
         self.subscribe("devices", lambda _p: self._update_devices())
         self.subscribe("state", lambda _p: self._update_state())
         self.subscribe("heard", self._on_heard)
@@ -143,9 +144,7 @@ class OnboardingPage(ui.Page):
                          style="Card.Accent.TLabel").pack(anchor="w")
         self._text(frame, f"Welcome to {self.app.app_name}",
                    "Card.Subtitle.TLabel", pady=(px(12), px(8)))
-        self._text(frame, "Move through your slides by voice: say \"next "
-                          "slide\" or \"previous slide\" while you present. "
-                          "Recognition runs offline, on this computer.")
+        self.intro_label = self._text(frame, self._intro_text())
         self._text(frame, "Setup takes a minute: choose the language you "
                           "will speak, your microphone, then try a "
                           "command.", pady=(px(8), 0))
@@ -193,6 +192,18 @@ class OnboardingPage(ui.Page):
                                           command=self.app.show_model_dialog)
         self._update_model()
         return frame
+
+    def _intro_text(self):
+        return (f"Move through your slides by voice: say "
+                f"\"{self.app.language.example}\" while you present. "
+                "Recognition runs offline, on this computer.")
+
+    def _on_language(self):
+        """The spoken examples follow the chosen speech language."""
+        self.intro_label.configure(text=self._intro_text())
+        if not self.success:
+            self._reset_try()
+        self._update_model()
 
     def _language_selected(self, _event=None):
         code = logic.language_key(self.language_var.get())
