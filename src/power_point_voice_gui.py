@@ -8,31 +8,12 @@ to fill the activity feed and the engine log.
 import queue
 import sys
 
+from log_capture import QueueWriter
+
 log_queue = queue.Queue()
 
-
-class QueueWriter:
-    def __init__(self):
-        self._buffer = ""
-
-    def write(self, text):
-        if not text:
-            return 0
-        self._buffer += text
-        while "\n" in self._buffer:
-            line, self._buffer = self._buffer.split("\n", 1)
-            log_queue.put(line)
-        return len(text)
-
-    def flush(self):
-        pass
-
-    def isatty(self):
-        return False
-
-
-sys.stdout = QueueWriter()
-sys.stderr = QueueWriter()
+sys.stdout = QueueWriter(log_queue)
+sys.stderr = QueueWriter(log_queue)
 
 # The engine registers the alias target validator when it is imported, so
 # it is imported (by ui.app) before anything uses user_aliases.

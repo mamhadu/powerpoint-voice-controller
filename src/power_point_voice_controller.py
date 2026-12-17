@@ -1,5 +1,7 @@
 
 import sys
+import contextlib
+import functools
 import json
 import queue
 import re
@@ -29,8 +31,17 @@ APP_NAME = "PowerPoint Voice Controller"
 MODEL_NAME = model_manager.MODEL_NAME
 
 PREFERRED_SAMPLE_RATE = 16000
+# Audio arrives in blocks of this length. Short blocks let a command fire
+# soon after it is spoken (each partial result needs a new block).
+AUDIO_BLOCK_SECONDS = 0.1
 DEVICE_CHECK_INTERVAL = 2.0
 RECONNECT_DELAY = 2.0
+# An open stream that delivers no audio for this long is treated as lost
+# (e.g. a Bluetooth headset switched off while listening).
+STREAM_STALL_SECONDS = 3.0
+# PortAudio reads the device list once; rescan_devices() re-reads it at
+# most this often.
+RESCAN_MIN_INTERVAL = 1.0
 COMMAND_COOLDOWN = 1.0
 AUDIO_QUEUE_MAX_SIZE = 50
 
@@ -116,10 +127,76 @@ def is_bluetooth_device(name):
     return any(marker in name for marker in markers)
 
 
+# ============================================================
+# PORTAUDIO DEVICE LIST
+# ============================================================
+
+# PortAudio builds its device list when it is initialised and never updates
+# it, so a microphone connected later is invisible until it is
+# re-initialised. That is only allowed while no stream is open, and no other
+# PortAudio call may run meanwhile: every device query and stream opening
+# takes this lock.
+_portaudio_lock = threading.RLock()
+_open_streams = 0
+_last_rescan = 0.0
+
+
+def _with_portaudio_lock(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        with _portaudio_lock:
+            return func(*args, **kwargs)
+    return wrapper
+
+
+def rescan_devices(force=False):
+    """Make PortAudio re-read the recording devices (connected or removed
+    since it started). Does nothing while a stream is open, or when the last
+    rescan was less than RESCAN_MIN_INTERVAL ago (unless FORCE). Returns
+    True when the list was re-read. About 80 ms: call it off the Tk thread
+    when it repeats."""
+    global _last_rescan
+    with _portaudio_lock:
+        if _open_streams:
+            return False
+        now = time.monotonic()
+        if not force and now - _last_rescan < RESCAN_MIN_INTERVAL:
+            return False
+        _last_rescan = now
+        try:
+            sd._terminate()
+            sd._initialize()
+        except Exception as exc:
+            print(f"[AUDIO WARNING] Could not rescan the devices: {exc}")
+            try:
+                sd._initialize()
+            except Exception:
+                pass
+            return False
+    return True
+
+
+@contextlib.contextmanager
+def open_audio_stream(device, sample_rate):
+    """Open and start the input stream; rescans wait until it is closed."""
+    global _open_streams
+    with _portaudio_lock:
+        stream = create_audio_stream(device, sample_rate)
+        _open_streams += 1
+    try:
+        with stream:
+            yield stream
+    finally:
+        with _portaudio_lock:
+            _open_streams -= 1
+
+
+@_with_portaudio_lock
 def get_hostapis():
     return sd.query_hostapis()
 
 
+@_with_portaudio_lock
 def get_all_input_devices():
     """
     Enumerate recording devices.
@@ -177,6 +254,7 @@ def get_all_input_devices():
 # WINDOWS DEFAULT INPUT
 # ============================================================
 
+@_with_portaudio_lock
 def get_default_input_device():
     """
     Get the Windows WASAPI default recording device.
@@ -336,7 +414,13 @@ def clear_audio_queue():
             break
 
 
+_last_audio_time = 0.0   # time.monotonic() of the last audio block
+
+
 def audio_callback(indata, frames, callback_time, status):
+    global _last_audio_time
+    _last_audio_time = time.monotonic()
+
     if status:
         print(f"[AUDIO WARNING] {status}")
 
@@ -356,6 +440,7 @@ def audio_callback(indata, frames, callback_time, status):
             pass
 
 
+@_with_portaudio_lock
 def get_supported_sample_rate(device):
     rates = [
         PREFERRED_SAMPLE_RATE,
@@ -403,7 +488,7 @@ def create_audio_stream(device, sample_rate):
     return sd.RawInputStream(
         device=device["index"],
         samplerate=sample_rate,
-        blocksize=8000,
+        blocksize=max(160, int(sample_rate * AUDIO_BLOCK_SECONDS)),
         dtype="int16",
         channels=1,
         callback=audio_callback,
@@ -1105,9 +1190,11 @@ USE_GRAMMAR = True
 
 # Act on partial results: a short command (one that cannot be extended by
 # further words, unlike "go to slide twenty ...") fires as soon as the same
-# partial text has been seen this many times in a row.
+# partial text has been seen this many times in a row, i.e. once it has not
+# changed for (PARTIAL_STABLE_COUNT - 1) audio blocks: 0.3 s with 0.1 s
+# blocks. (With the old 0.5 s blocks it took 0.5 to 1 s.)
 USE_PARTIAL_RESULTS = True
-PARTIAL_STABLE_COUNT = 2
+PARTIAL_STABLE_COUNT = 4
 
 UNKNOWN_TOKEN = grammar.UNKNOWN
 
@@ -1328,8 +1415,11 @@ def run_device(device, model):
 
     print("[AUDIO] Opening recording stream...")
 
+    global _last_audio_time
+
     try:
-        with create_audio_stream(device, sample_rate):
+        with open_audio_stream(device, sample_rate):
+            _last_audio_time = time.monotonic()
             set_audio_state(AUDIO_READY)
             print("[AUDIO] Recording started successfully.")
             print("[VOICE] Waiting for commands...")
@@ -1347,6 +1437,14 @@ def run_device(device, model):
                 process_audio_queue(recognizer)
 
                 now = time.monotonic()
+
+                if now - _last_audio_time >= STREAM_STALL_SECONDS:
+                    set_audio_state(AUDIO_NONE)
+                    print(
+                        f"[AUDIO] No audio for {STREAM_STALL_SECONDS:.0f}s; "
+                        "the device was probably disconnected."
+                    )
+                    return "device_lost"
 
                 if now - last_check >= DEVICE_CHECK_INTERVAL:
                     last_check = now
@@ -1410,10 +1508,12 @@ def run_audio_recognition(model, selected_device):
             if stop_event.wait(RECONNECT_DELAY):
                 break
 
+            rescan_devices(force=True)   # see a reconnected device
             selected_device = select_input_device()
             continue
 
         if result == "device_changed":
+            rescan_devices(force=True)
             refreshed = refresh_device(selected_device)
 
             if refreshed:

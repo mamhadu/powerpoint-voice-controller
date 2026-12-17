@@ -145,6 +145,7 @@ class App:
         self.services_started = False
         self.last_tray_state = None
         self.last_device_scan = time.monotonic()
+        self.device_rescan_running = False
         self.last_theme_check = time.monotonic()
 
         try:
@@ -496,8 +497,14 @@ class App:
     # Devices
     # ========================================================
 
-    def refresh_devices(self):
-        """Re-scan the recording devices and emit "devices"."""
+    def refresh_devices(self, rescan=True):
+        """Re-scan the recording devices and emit "devices".
+
+        RESCAN makes PortAudio re-read the device list first (about 80 ms,
+        skipped while listening), so a microphone connected since the app
+        started shows up."""
+        if rescan:
+            engine.rescan_devices()
         try:
             devices = engine.get_all_input_devices()
         except Exception as exc:
@@ -518,6 +525,24 @@ class App:
         self._set_selected(self.device_index, save=False)
         self.last_device_scan = time.monotonic()
         self.emit("devices", self.devices)
+
+    def _rescan_devices_in_background(self):
+        """Re-read the device list off the Tk thread, then refresh."""
+        self.device_rescan_running = True
+
+        def work():
+            try:
+                engine.rescan_devices()
+            finally:
+                self.post(finish)
+
+        def finish():
+            self.device_rescan_running = False
+            if not self.quitting:
+                self.refresh_devices(rescan=False)
+
+        threading.Thread(target=work, name="device-rescan",
+                         daemon=True).start()
 
     def _set_selected(self, index, save):
         if index < 0 or index >= len(self.devices):
@@ -568,6 +593,7 @@ class App:
         never falls back to another device."""
         announced = False
         while not engine.stop_event.is_set():
+            engine.rescan_devices()     # see a microphone connected meanwhile
             with self.selected_lock:
                 selected = self.selected_device
             if selected is not None:
@@ -1218,9 +1244,10 @@ class App:
         now = time.monotonic()
         # While the remembered microphone is unplugged, keep looking for it
         # so the picker flips from "(not connected)" to normal.
-        if (self.selected_is_absent()
+        if (self.selected_is_absent() and not self.device_rescan_running
                 and now - self.last_device_scan >= DEVICE_RETRY_SECONDS):
-            self.refresh_devices()
+            self.last_device_scan = now
+            self._rescan_devices_in_background()
 
         if (self.settings.theme == "system"
                 and now - self.last_theme_check >= THEME_CHECK_SECONDS):
