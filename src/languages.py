@@ -399,7 +399,7 @@ PORTUGUESE_PT = Language(
     number_words=tuple(_PT_UNITS) + tuple(_PT_TEENS) + tuple(_PT_TENS)
     + tuple(_PT_HUNDREDS) + (_PT_HUNDRED, _PT_AND),
     parse_number=parse_number_pt,
-    example="próximo diapositivo",
+    example="próximo slide",
     homophones={},
     number_phrases=_PT_COMPOUNDS,
 )

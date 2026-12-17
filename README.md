@@ -105,6 +105,12 @@ Words such as "por favor", "se faz favor", "o", "a" or "agora" are ignored,
 accents are optional when you type an alias or custom command, and both
 "dezasseis" and "dezesseis" (and the like) are understood.
 
+The setup, the Home page and the help follow the chosen language (the setup
+asks you to say "próximo slide" in Portuguese). An alias you made for a
+built-in command in one language keeps working after you switch: "go ahead"
+-> "next slide" still moves to the next slide in Portuguese. Its words must
+still be recognisable by the active language's model.
+
 **How commands reach PowerPoint:** while a slideshow is running, commands are
 sent to PowerPoint directly (COM automation), so they work even when another
 window has the focus, for example your notes or a browser on the laptop
@@ -176,7 +182,7 @@ Type in **Find a setting** to filter the list.
 | Option | What it does |
 |---|---|
 | App theme | System (follows Windows), light or dark |
-| Speech language | The language you speak commands in: English (US) or Português (Portugal); switching while listening restarts capture with that language's model, downloading it first if needed |
+| Speech language | The language you speak commands in: English (US) or Português (Portugal); switching while listening restarts capture with that language's model. If that model is not installed, nothing pops up: **Offline speech model** shows a **Download** button, and listening resumes once it is downloaded |
 | Start listening when the app opens | Starts capture automatically with the last microphone (default on) |
 | Start minimized to the tray | Hides the window to the tray at launch |
 | Keep running in the tray when closed | The close button hides the window; use the tray menu to quit. Off = close quits |
@@ -188,6 +194,8 @@ Type in **Find a setting** to filter the list.
 | Check for updates at startup | Looks for a newer release once at startup and shows a banner; **Check now** does it on demand |
 | Profile | Opens the Commands page, where profiles are exported and imported (see above) |
 | Run setup again | Opens the first-run setup again |
+| Speech models (Storage and reset) | One row per language with the model's size; **Delete** removes a downloaded model to free space (listening in that language stops; it is downloaded again when needed) |
+| Reset the app | Deletes all settings, aliases, custom commands and speech models, then closes the app; the next start is like the first run. Export a profile first to keep your commands |
 
 **Microphone:** the chosen device (name and host API) is remembered, including
 "Windows default". If it is unplugged at launch the list shows
@@ -227,11 +235,13 @@ the speech model is not included and is downloaded on first run.
 
 ## Speech model, first run and offline use
 
-On first run the app opens the first-run setup and shows a **Download the
-speech model** dialog: the Vosk
-speech model (`vosk-model-small-en-us-0.15`, about 40 MB) is downloaded
-**once** from [alphacephei.com](https://alphacephei.com/vosk/models). The
-dialog shows the progress in MB and can be cancelled; if the download fails
+On first run (and after **Reset the app**) the setup says that no speech
+model is installed yet and asks which language you will speak; nothing is
+downloaded until you press **Download**. The chosen language's Vosk speech
+model (`vosk-model-small-en-us-0.15`, about 40 MB, or
+`vosk-model-small-pt-0.3`, about 32 MB) is then downloaded **once** from
+[alphacephei.com](https://alphacephei.com/vosk/models). You can continue the
+setup while it downloads. The download dialog shows the progress in MB and can be cancelled; if the download fails
 it explains why and offers **Retry**, together with the folder for a manual
 install. Before it is installed the file is checked against a pinned SHA-256
 checksum, and leftovers of an interrupted download are removed at the next

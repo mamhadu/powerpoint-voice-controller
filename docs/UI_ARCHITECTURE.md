@@ -315,8 +315,11 @@ stay English.
   is a sample command for hints ("next slide", "próximo diapositivo").
 - `app.builtin_commands` gives the help rows of the active language.
 - `app.set_setting("language", code)` switches the engine tables and the
-  grammar, restarts a running capture with that language's model (offering
-  the download when it is missing) and emits `language`.
+  grammar, restarts a running capture with that language's model and emits
+  `language`. When that model is missing no dialog opens: listening stops
+  with `pending_start` set, the Download buttons (Settings, setup) call
+  `show_model_dialog()`, and listening resumes after the install. During the
+  first-run setup nothing is offered at startup either (`in_setup`).
 - Text matching uses `languages.words()` (accented letters kept) and
   `languages.fold()` (accents optional), never an `[a-z]` pattern.
 

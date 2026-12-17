@@ -219,6 +219,31 @@ def test_portuguese_alias_round_trip(pt):
     assert name("próximo diapo") == "Next slide"
 
 
+def test_alias_made_in_english_still_works_in_portuguese(pt):
+    engine.set_language("en-US")
+    user_aliases.add_alias("go ahead", "next slide")
+    user_aliases.add_alias("back up", "previous slide")
+    engine.set_language("pt-PT")
+    assert name("go ahead") == "Next slide"
+    assert name("back up") == "Previous slide"
+
+
+def test_alias_made_in_portuguese_still_works_in_english(pt):
+    user_aliases.add_alias("anda", "próximo diapositivo")
+    engine.set_language("en-US")
+    assert name("anda") == "Next slide"
+
+
+def test_examples_are_commands_of_their_language():
+    for language in languages.LANGUAGES:
+        engine.set_language(language.code)
+        try:
+            assert engine.match_command(language.example) is not None, language.code
+        finally:
+            engine.set_language(languages.DEFAULT)
+    assert languages.PORTUGUESE_PT.example == "próximo slide"
+
+
 def test_commands_page_groups_portuguese_help():
     groups = dict(commands_logic.group_builtins(
         __import__("gui_logic").builtin_commands("pt-PT")))

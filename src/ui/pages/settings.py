@@ -122,6 +122,7 @@ class SettingsPage(ui.Page):
         self._build_slideshow()
         self._build_model()
         self._build_updates()
+        self._build_storage()
         self._build_about()
 
         self.footer = ttk.Label(
@@ -133,6 +134,8 @@ class SettingsPage(ui.Page):
         self.subscribe("settings", self._on_settings)
         self.subscribe("update_check", self._on_update_check)
         self.subscribe("model", lambda _p: self._update_model())
+        self.subscribe("storage", lambda _p: self._update_storage())
+        self.subscribe("model", lambda _p: self._update_storage())
 
     # ---------------- building blocks ----------------
 
@@ -306,6 +309,65 @@ class SettingsPage(ui.Page):
                                         style="Card.TButton",
                                         command=self._check_updates)
         self.update_button.pack()
+
+    def _build_storage(self):
+        self._group("Storage and reset")
+        self.storage_rows = {}
+        for status in self.app.installed_models():
+            language = status["language"]
+            _card, right, texts = self._row(
+                f"model_{language.code}", "speech",
+                f"{language.name} speech model",
+                f"{language.model.name}, used when you speak "
+                f"{language.name}.",
+                ("delete", "remove", "free space", "disk", "storage",
+                 "clean", "cleanup", "model", "vosk", language.name))
+            label = ttk.Label(texts, style="Card.Caption.TLabel")
+            self._wrap_labels.add(label)
+            label.pack(anchor="w", pady=(self.px(4), 0))
+            button = ui.IconButton(
+                right, "delete", surface="card", text="Delete",
+                command=lambda code=language.code: self._delete_model(code))
+            button.pack()
+            self.storage_rows[language.code] = (label, button)
+        _card, right, _t = self._row(
+            "reset", "warning", "Reset the app",
+            "Delete all settings, aliases, custom commands and speech "
+            "models, then close. The next start is like the first run.",
+            ("reset", "clean", "cleanup", "erase", "wipe", "factory",
+             "uninstall", "delete everything", "first run", "data"))
+        ui.IconButton(right, "delete", surface="card", text="Reset...",
+                      command=self._reset_app).pack()
+        self._update_storage()
+
+    def _update_storage(self):
+        rows = getattr(self, "storage_rows", None)
+        if not rows:
+            return
+        try:
+            statuses = self.app.installed_models()
+        except Exception as exc:
+            print(f"[ERROR] Could not read the installed models: {exc}")
+            return
+        for status in statuses:
+            row = rows.get(status["language"].code)
+            if row is None:
+                continue
+            label, button = row
+            label.configure(text=logic.model_storage_text(status))
+            button.state(["!disabled"] if status["removable"]
+                         else ["disabled"])
+
+    def _delete_model(self, code):
+        ok, message = self.app.delete_model(code)
+        if message and not ok:
+            from tkinter import messagebox
+            messagebox.showerror("Delete speech model", message,
+                                 parent=self.winfo_toplevel())
+        self._update_storage()
+
+    def _reset_app(self):
+        self.app.reset_app()
 
     def _build_about(self):
         px = self.px

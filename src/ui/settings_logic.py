@@ -59,6 +59,16 @@ def language_key(label, default=languages.DEFAULT):
     return default
 
 
+def model_storage_text(status):
+    """Status line of a speech model row (model_manager.model_status())."""
+    if status.get("path") is None:
+        return "Not downloaded"
+    megabytes = max(1, round(status.get("size", 0) / 1_000_000))
+    if not status.get("removable"):
+        return f"In use from another folder ({megabytes} MB); not managed here"
+    return f"Downloaded, {megabytes} MB"
+
+
 def theme_label(key):
     return THEME_NAMES.get(key, THEME_NAMES["system"])
 

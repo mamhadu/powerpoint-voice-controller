@@ -697,6 +697,25 @@ def _match_phrase(heard, wanted):
     return None
 
 
+def _command_name_in_any_language(phrase):
+    """Command name of a built-in PHRASE of any speech language, or None."""
+    for language in languages.LANGUAGES:
+        for candidate, name, _action in language.commands:
+            if candidate == phrase:
+                return name
+    return None
+
+
+def _command_by_name(name):
+    """(command, steps) of the active language's built-in NAME, or None."""
+    if name is None:
+        return None
+    for _phrase, command, steps in COMMANDS:
+        if command == name:
+            return command, steps
+    return None
+
+
 def match_command(text):
     """
     Return (command_name, steps) for the utterance, or None.
@@ -719,6 +738,11 @@ def match_command(text):
 
     if target is not None:
         aliased = _match_phrase(tokenize(target), target)
+
+        if aliased is None:
+            # The alias was made in another speech language ("next slide"
+            # while Portuguese is active): run the same command.
+            aliased = _command_by_name(_command_name_in_any_language(target))
 
         if aliased is not None:
             return aliased
