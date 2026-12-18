@@ -31,6 +31,7 @@ class Settings:
     sound_enabled: bool = True
     flash_enabled: bool = True
     check_updates: bool = True
+    diagnostics_log: bool = True      # write logs/app.log (app_log.py)
     # Redesigned UI (ui/ package)
     onboarding_done: bool = False     # first-run onboarding completed
     overlay_position: str = "top-right"

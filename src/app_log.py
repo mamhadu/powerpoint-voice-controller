@@ -9,7 +9,8 @@ app calls :func:`setup` once at start; it writes
 
 with every line of the engine log (see log_capture) plus those records, and
 records uncaught exceptions of any thread. Without setup() (tests, scripts)
-nothing is written.
+nothing is written. The user can turn it off (set_enabled) and delete the
+files (clear) in Settings.
 """
 import logging
 import logging.handlers
@@ -109,6 +110,51 @@ def setup(level=logging.DEBUG):
     _install_excepthooks()
     get(__name__).info("Log started (Python %s)", sys.version.split()[0])
     return log_file()
+
+
+def log_files():
+    """The log file and its older copies that exist, newest first."""
+    names = [LOG_FILE_NAME] + [f"{LOG_FILE_NAME}.{n}"
+                               for n in range(1, BACKUP_COUNT + 1)]
+    folder = log_dir()
+    return [folder / name for name in names if (folder / name).is_file()]
+
+
+def size():
+    """Bytes used by the log files."""
+    total = 0
+    for path in log_files():
+        try:
+            total += path.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def set_enabled(enabled):
+    """Start (setup) or stop (close) writing the log file."""
+    if enabled:
+        setup()
+    elif is_active():
+        get(__name__).info("Log turned off")
+        close()
+
+
+def clear():
+    """Delete the log files; logging goes on in a new, empty file when it
+    was on. Returns the files that could not be deleted (in use by another
+    program, e.g. open in an editor that locks it)."""
+    was_active = is_active()
+    close()
+    failed = []
+    for path in log_files():
+        try:
+            path.unlink()
+        except OSError:
+            failed.append(path)
+    if was_active:
+        setup()
+    return failed
 
 
 def close():

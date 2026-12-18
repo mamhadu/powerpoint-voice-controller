@@ -10,13 +10,15 @@ import queue
 import sys
 
 import app_log
+import settings
 from log_capture import QueueWriter
 
 log_queue = queue.Queue()
 
 sys.stdout = QueueWriter(log_queue, app_log.get("console"))
 sys.stderr = QueueWriter(log_queue, app_log.get("console"), logging.WARNING)
-app_log.setup()
+# The diagnostics log can be turned off in Settings (diagnostics_log).
+app_log.set_enabled(settings.load().diagnostics_log)
 
 # The engine registers the alias target validator when it is imported, so
 # it is imported (by ui.app) before anything uses user_aliases.

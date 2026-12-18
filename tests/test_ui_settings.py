@@ -118,3 +118,25 @@ def test_update_message():
     assert logic.update_message({"message": "", "info": None}) == \
         "You have the latest version."
     assert logic.update_message(None) == ""
+
+
+def test_log_size_text():
+    from ui import settings_logic
+
+    assert settings_logic.log_size_text(0, True) == "On · Empty (at most 3 MB)"
+    assert settings_logic.log_size_text(1, False).startswith("Off · 1 KB")
+    assert settings_logic.log_size_text(250_400, True).startswith("On · 250 KB")
+    assert settings_logic.log_size_text(2_345_678, True).startswith("On · 2.3 MB")
+
+
+def test_diagnostics_log_setting_turns_logging_off_and_on(app):
+    import app_log
+
+    try:
+        app.set_setting("diagnostics_log", True)
+        assert app_log.is_active()
+        app.set_setting("diagnostics_log", False)
+        assert not app_log.is_active()
+        assert app.settings.diagnostics_log is False
+    finally:
+        app_log.close()

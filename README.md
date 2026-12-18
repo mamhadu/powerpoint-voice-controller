@@ -194,7 +194,7 @@ Type in **Find a setting** to filter the list.
 | Check for updates at startup | Looks for a newer release once at startup and shows a banner; **Check now** does it on demand |
 | Profile | Opens the Commands page, where profiles are exported and imported (see above) |
 | Run setup again | Opens the first-run setup again |
-| Diagnostics log | Opens the folder with `app.log` (what the app did, and any errors with details; at most 3 MB). Attach it when you report a problem |
+| Diagnostics log | On by default: writes `app.log` (what the app did, and any errors with details; at most 3 MB) in the `logs` folder. Turn it off with the switch; **Open folder** shows the file to attach to a problem report, **Clear log** deletes it |
 | Speech models (Storage and reset) | One row per language with the model's size; **Delete** removes a downloaded model to free space (listening in that language stops; it is downloaded again when needed) |
 | Reset the app | Deletes all settings, aliases, custom commands and speech models, then closes the app; the next start is like the first run. Export a profile first to keep your commands |
 

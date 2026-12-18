@@ -153,8 +153,11 @@ class SettingsPage(ui.Page):
         self.entries.append(logic.SearchEntry(key, group[0], title,
                                               description, tuple(keywords)))
 
-    def _toggle(self, key, icon, title, description="", keywords=()):
-        card = ui.Card(self.groups_frame)
+    def _toggle(self, key, icon, title, description="", keywords=(),
+                card=None):
+        """Card with a ToggleRow for setting KEY (CARD: build it into an
+        existing card, e.g. to add more controls below)."""
+        card = card or ui.Card(self.groups_frame)
         row = ui.ToggleRow(card.body, self.app.settings, key, title,
                            description, on_change=self.app.set_setting,
                            icon=icon)
@@ -401,14 +404,7 @@ class SettingsPage(ui.Page):
             ("onboarding", "welcome", "first run", "wizard", "microphone"))
         ttk.Button(right, text="Run setup", style="Card.TButton",
                    command=self._run_setup).pack()
-        _card, right, _t = self._row(
-            "log", "document", "Diagnostics log",
-            "A log of what the app did and any errors. Attach it when you "
-            "report a problem.",
-            ("log", "logs", "bug", "problem", "error", "diagnostics",
-             "support", "report"))
-        ttk.Button(right, text="Open folder", style="Card.TButton",
-                   command=self._open_log_folder).pack()
+        self._build_log_row()
 
     # ---------------- filtering ----------------
 
@@ -502,6 +498,43 @@ class SettingsPage(ui.Page):
             log.warning("SettingsPage._open failed", exc_info=True)
             print(f"[WARNING] Could not open {url}: {exc}")
 
+    def _build_log_row(self):
+        """Diagnostics log: on/off switch, then its size, Open folder and
+        Clear log on a second line of the same card."""
+        px = self.px
+        card = ui.Card(self.groups_frame)
+        self._toggle(
+            "diagnostics_log", "document", "Diagnostics log",
+            "A log of what the app did and any errors, kept on this "
+            "computer. Attach it when you report a problem.",
+            ("log", "logs", "bug", "problem", "error", "diagnostics",
+             "support", "report", "clear", "delete", "privacy"), card=card)
+        line = ttk.Frame(card.body, style="CardBody.TFrame")
+        line.pack(fill="x", pady=(px(12), 0))
+        self.log_status = ttk.Label(line, style="Card.Caption.TLabel")
+        self.log_status.pack(side="left", padx=(px(36), 0))
+        ttk.Button(line, text="Clear log", style="Card.TButton",
+                   command=self._clear_log).pack(side="right")
+        ttk.Button(line, text="Open folder", style="Card.TButton",
+                   command=self._open_log_folder).pack(
+            side="right", padx=(0, px(8)))
+        self._update_log_status()
+
+    def _update_log_status(self, message=None):
+        if message is None:
+            message = logic.log_size_text(
+                app_log.size(), self.app.settings.diagnostics_log)
+        self.log_status.configure(text=message)
+
+    def _clear_log(self):
+        failed = app_log.clear()
+        if failed:
+            self._update_log_status(
+                f"Could not delete {failed[0].name}: is it open in another "
+                "program?")
+            return
+        self._update_log_status()
+
     @staticmethod
     def _open_log_folder():
         folder = app_log.log_dir()
@@ -518,10 +551,14 @@ class SettingsPage(ui.Page):
     def _on_settings(self, _attribute):
         for row in self.toggles:
             row.refresh()
+        self._update_log_status()
         self.theme_var.set(logic.theme_label(self.app.settings.theme))
         self.language_var.set(logic.language_label(self.app.settings.language))
         self.position_var.set(
             logic.position_label(self.app.settings.overlay_position))
+
+    def on_show(self):
+        self._update_log_status()      # the log grows while the app runs
 
     def on_theme_changed(self):
         self.search.recolor()

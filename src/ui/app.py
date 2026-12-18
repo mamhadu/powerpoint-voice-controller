@@ -259,6 +259,8 @@ class App:
         self.save_settings()
         if attribute == "sound_enabled":
             feedback.set_enabled(bool(value))
+        elif attribute == "diagnostics_log":
+            app_log.set_enabled(bool(value))
         elif attribute == "theme":
             self.apply_theme()
         elif attribute == "language":
@@ -328,6 +330,8 @@ class App:
         for name, value in vars(fresh).items():
             setattr(self.settings, name, value)
         feedback.set_enabled(self.settings.sound_enabled)
+        if app_log.is_active() != self.settings.diagnostics_log:
+            app_log.set_enabled(self.settings.diagnostics_log)
         self.apply_theme()
         if self.settings.language != old_language:
             self._apply_language()
@@ -680,11 +684,10 @@ class App:
         self.model = None
         self.model_language = None
 
-        logging_was_on = app_log.is_active()
         try:
             folder = app_reset.reset_all()
         except (app_reset.ResetError, OSError) as exc:
-            if logging_was_on:
+            if self.settings.diagnostics_log:
                 app_log.setup()
             log.warning("Reset failed: %s", exc)
             self.resetting = False

@@ -109,3 +109,52 @@ def test_repeated_errors_from_one_line_are_capped():
     assert rule.filter(record(10))            # a new minute
     # Plain lines (the captured engine log) are never dropped.
     assert all(rule.filter(record(20, None)) for _ in range(50))
+
+
+def test_turning_the_log_off_and_on(data_dir):
+    app_log.set_enabled(True)
+    app_log.get("x").info("first")
+    app_log.set_enabled(False)
+    assert not app_log.is_active()
+    app_log.get("x").info("while off")
+    text = app_log.log_file().read_text(encoding="utf-8")
+    assert "first" in text and "Log turned off" in text
+    assert "while off" not in text
+    app_log.set_enabled(True)
+    app_log.get("x").info("back on")
+    assert "back on" in read_log()
+
+
+def test_clear_deletes_the_files_and_keeps_logging(data_dir):
+    app_log.setup()
+    app_log.get("x").info("old line")
+    (app_log.log_dir() / "app.log.1").write_text("older", encoding="utf-8")
+    assert app_log.size() > 0 and len(app_log.log_files()) == 2
+    assert app_log.clear() == []
+    assert app_log.is_active()
+    # Logging restarts in a new file that holds only the restart line.
+    assert [path.name for path in app_log.log_files()] == ["app.log"]
+    app_log.get("x").info("new line")
+    text = read_log()
+    assert "new line" in text and "old line" not in text
+
+
+def test_clear_while_off_stays_off(data_dir):
+    app_log.setup()
+    app_log.get("x").info("line")
+    app_log.close()
+    assert app_log.clear() == []
+    assert not app_log.is_active() and app_log.log_files() == []
+
+
+def test_clear_reports_a_file_it_cannot_delete(data_dir, monkeypatch):
+    app_log.setup()
+    app_log.get("x").info("line")
+
+    def locked(self, *args, **kwargs):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(type(app_log.log_file()), "unlink", locked)
+    failed = app_log.clear()
+    assert [path.name for path in failed] == ["app.log"]
+    assert app_log.is_active()
