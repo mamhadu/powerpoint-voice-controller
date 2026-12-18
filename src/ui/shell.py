@@ -14,7 +14,7 @@
 
 Pages come from ui.pages.PAGES (see ui/pages/__init__.py); the shell knows
 nothing about their content. It marks the unread "not understood" count on
-Activity and calls app.mark_activity_seen() while Activity is shown.
+Activity and calls app.activity.mark_seen() while Activity is shown.
 """
 import tkinter as tk
 from tkinter import ttk
@@ -256,7 +256,7 @@ class Shell(ttk.Frame, components.Themed):
             item.set_selected(item_key == key)
         page.show()
         if key == "activity":
-            self.app.mark_activity_seen()
+            self.app.activity.mark_seen()
 
     # ---------------- app events ----------------
 
@@ -266,7 +266,7 @@ class Shell(ttk.Frame, components.Themed):
 
     def _on_unrecognised(self, count):
         if count and self.current == "activity":
-            self.app.mark_activity_seen()
+            self.app.activity.mark_seen()
             return
         item = self.nav_items.get("activity")
         if item is not None:

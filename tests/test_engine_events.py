@@ -30,14 +30,14 @@ def test_a_command_becomes_one_matched_record(app, monkeypatch):
     deliver(app, Heard("next slide please"), Routed("next", "keys", True),
             CommandRan("Next slide"))
 
-    [record] = app.activity
+    [record] = app.activity.records
     assert record.heard == "next slide please"
     assert record.status == g.ACTIVITY_MATCHED
     assert record.command == "Next slide"
     assert record.routes == ["next via keys: ok"]
     assert ("heard", "next slide please") in seen
     assert [p["name"] for n, p in seen if n == "command"] == ["Next slide"]
-    assert app.last_heard == "next slide please"
+    assert app.activity.last_heard == "next slide please"
     assert chimes == [1]
 
 
@@ -46,15 +46,15 @@ def test_an_unmatched_phrase_is_counted_and_remembered(app):
 
     deliver(app, Heard("banana phone"), Unmatched("banana phone"))
 
-    [record] = app.activity
+    [record] = app.activity.records
     assert record.status == g.ACTIVITY_UNRECOGNISED
-    assert app.unrecognised_count == 1
+    assert app.activity.unrecognised_count == 1
     assert seen == [("unrecognised", 1)]
-    assert ("banana phone", 1) in app.misheard.items()
+    assert ("banana phone", 1) in app.activity.misheard.items()
 
 
 def test_log_lines_no_longer_build_the_feed(app):
-    app._handle_log_line("[RECOGNIZED] next slide")
-    app._handle_log_line("[COMMAND] Next slide")
-    assert app.activity == []
-    assert [entry.tag for entry in app.log_lines][-2:] == ["recognized", "command"]
+    app.activity.add_log_line("[RECOGNIZED] next slide")
+    app.activity.add_log_line("[COMMAND] Next slide")
+    assert app.activity.records == []
+    assert [entry.tag for entry in app.activity.log_lines][-2:] == ["recognized", "command"]

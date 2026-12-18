@@ -17,19 +17,20 @@ activity_logic.PAGE_SIZE matches are drawn ("Show more" adds a page).
 Pure logic lives in ui.activity_logic.
 """
 import tkinter as tk
+from tkinter import filedialog, ttk
 from tkinter import font as tkfont
-from tkinter import ttk
 
 import app_log
 from ui import activity_logic as logic
 from ui import components as ui
 from ui import icons, layout, theme, tokens
+from ui.services import activity as activity_service
 
 log = app_log.get(__name__)
 
 SEARCH_DELAY_MS = 180
 STATUS_CLEAR_MS = 8000
-LOG_MAX_LINES = 5000
+LOG_MAX_LINES = activity_service.LOG_MAX_LINES
 
 
 def _font_obj(role):
@@ -670,14 +671,14 @@ class ActivityPage(ui.Page):
 
     def _read_aliases(self):
         try:
-            return self.app.aliases()
+            return self.app.commands.aliases()
         except Exception as exc:
             log.warning("ActivityPage._read_aliases failed", exc_info=True)
             print(f"[WARNING] Could not read the aliases: {exc}")
             return {}
 
     def _visible(self):
-        return logic.visible_records(self.app.activity, self.filter.get(),
+        return logic.visible_records(self.app.activity.records, self.filter.get(),
                                      self.search.get(), self.limit)
 
     def _rebuild(self):
@@ -688,7 +689,7 @@ class ActivityPage(ui.Page):
 
     def _after_change(self):
         """Empty states and the Clear button."""
-        records = self.app.activity
+        records = self.app.activity.records
         if self.feed.order:
             which = self.feed
         elif records:
@@ -751,7 +752,7 @@ class ActivityPage(ui.Page):
 
     def _clear(self):
         self.errors.clear()
-        self.app.clear_activity()
+        self.app.activity.clear()
 
     # ========================================================
     # Map to...
@@ -761,7 +762,7 @@ class ActivityPage(ui.Page):
         if self.popover is not None:
             self.popover.close()
         try:
-            choices = list(self.app.command_choices())
+            choices = list(self.app.commands.choices())
         except Exception as exc:
             log.debug("ActivityPage.open_map failed", exc_info=True)
             self._set_status(f"Could not list the commands: {exc}", ok=False)
@@ -772,12 +773,12 @@ class ActivityPage(ui.Page):
             lambda target: self._map(record.id, heard, target))
 
     def _map(self, record_id, heard, target):
-        ok, message = self.app.add_alias(heard, target)
+        ok, message = self.app.commands.add_alias(heard, target)
         if ok:
             self.errors.pop(record_id, None)
         else:
             self.errors[record_id] = message
-            record = self.app.activity_log.get(record_id)
+            record = self.app.activity.feed.get(record_id)
             if record is not None:
                 self.feed.update_row(record)
         # On success add_alias emitted "aliases": the row now shows
@@ -811,7 +812,7 @@ class ActivityPage(ui.Page):
         ttk.Label(head, text="Raw log", style="BodyStrong.TLabel").pack(
             side="left")
         ui.IconButton(head, "delete", text="Clear log",
-                      command=self.app.clear_log).pack(side="right")
+                      command=self.app.activity.clear_log).pack(side="right")
         ui.IconButton(head, "save", text="Save log",
                       command=self._save_log).pack(side="right",
                                                    padx=(0, px(8)))
@@ -853,7 +854,7 @@ class ActivityPage(ui.Page):
         self._log_dirty = False
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
-        for entry in list(self.app.log_lines)[-LOG_MAX_LINES:]:
+        for entry in list(self.app.activity.log_lines)[-LOG_MAX_LINES:]:
             self.log.insert("end", f"{entry.stamp}  {entry.text}\n",
                             entry.tag)
         self.log.configure(state="disabled")
@@ -892,8 +893,15 @@ class ActivityPage(ui.Page):
         self.log.configure(state="disabled")
 
     def _save_log(self):
+        path = filedialog.asksaveasfilename(
+            parent=self.winfo_toplevel(), defaultextension=".txt",
+            filetypes=[("Text files", "*.txt")],
+            initialfile="voice_controller_log.txt",
+        )
+        if not path:
+            return
         try:
-            path = self.app.save_log()
+            path = self.app.activity.save_log(path)
         except OSError as exc:
             self._set_status(f"Could not save the log: {exc}", ok=False)
             return

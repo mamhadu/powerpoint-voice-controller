@@ -34,7 +34,7 @@ class CommandsPage(ui.Page):
         self._wraps = layout.WrapGroup(px, width=px(712), minimum=160)
         self._builtin_set = logic.builtin_phrases(app.builtin_commands)
         try:
-            self._choices = list(app.command_choices())
+            self._choices = list(app.commands.choices())
         except Exception as exc:  # engine unavailable: aliases still listed
             log.warning("CommandsPage.__init__ failed", exc_info=True)
             print(f"[ERROR] Command choices unavailable: {exc}")
@@ -204,7 +204,7 @@ class CommandsPage(ui.Page):
         px = self.px
         header, self.custom_count = self._section(body, "Your commands")
         ui.IconButton(header, "add", text="Add command", accent=True,
-                      command=lambda: self.app.open_command_editor()).pack(
+                      command=lambda: self.app.commands.open_editor()).pack(
             side="right")
         card = self._card(body)
         self.custom_list = ttk.Frame(card.body, style="CardBody.TFrame")
@@ -223,7 +223,7 @@ class CommandsPage(ui.Page):
         frame = self.custom_list
         self._clear(frame)
         try:
-            entries = self.app.custom_commands()
+            entries = self.app.commands.custom()
         except Exception as exc:
             log.debug("CommandsPage._refresh_custom failed", exc_info=True)
             entries = []
@@ -281,14 +281,14 @@ class CommandsPage(ui.Page):
         buttons.grid(row=0, column=2, rowspan=3, sticky="e",
                      padx=(px(12), 0))
         ui.IconButton(buttons, "edit", surface="card",
-                      command=lambda e=entry: self.app.open_command_editor(e)
+                      command=lambda e=entry: self.app.commands.open_editor(e)
                       ).pack(side="left")
         ui.IconButton(buttons, "delete", surface="card",
                       command=lambda p=entry["phrase"]: self._remove_command(p)
                       ).pack(side="left", padx=(px(4), 0))
 
     def _remove_command(self, phrase):
-        ok, message = self.app.remove_command(phrase)
+        ok, message = self.app.commands.remove_command(phrase)
         if message:
             self._set_status(self.custom_status, ok, message)
 
@@ -343,7 +343,7 @@ class CommandsPage(ui.Page):
         frame = self.alias_list
         self._clear(frame)
         try:
-            aliases = self.app.aliases()
+            aliases = self.app.commands.aliases()
         except Exception as exc:
             log.debug("CommandsPage._refresh_aliases failed", exc_info=True)
             aliases = {}
@@ -377,14 +377,14 @@ class CommandsPage(ui.Page):
                 row=row, column=3, sticky="e", padx=(px(8), 0))
 
     def _add_alias(self):
-        ok, message = self.app.add_alias(self.alias_heard.get().strip(),
+        ok, message = self.app.commands.add_alias(self.alias_heard.get().strip(),
                                          self.alias_target.get())
         if ok:
             self.alias_heard.set("")
         self._set_status(self.alias_status, ok, message)
 
     def _remove_alias(self, heard):
-        ok, message = self.app.remove_alias(heard)
+        ok, message = self.app.commands.remove_alias(heard)
         self._set_status(self.alias_status, ok, message)
 
     # ========================================================
@@ -407,7 +407,7 @@ class CommandsPage(ui.Page):
         ui.IconButton(line, "upload", text="Export...", surface="card",
                       command=self._export).pack(side="left")
         ui.IconButton(line, "download", text="Import...", surface="card",
-                      command=self.app.import_profile).pack(
+                      command=self.app.profiles.start_import).pack(
             side="left", padx=(px(8), 0))
         self.include_device = tk.BooleanVar(value=False)
         ttk.Checkbutton(line, text="Include this computer's microphone",
@@ -419,7 +419,7 @@ class CommandsPage(ui.Page):
         ttk.Frame(body, height=px(24), style="TFrame").pack()
 
     def _export(self):
-        self.app.export_profile(include_device=bool(self.include_device.get()))
+        self.app.profiles.export(include_device=bool(self.include_device.get()))
 
     def _on_profile(self, result):
         result = result or {}
@@ -444,7 +444,7 @@ class CommandsPage(ui.Page):
         """The spoken language changed: new built-in phrases and choices."""
         self._builtin_set = logic.builtin_phrases(self.app.builtin_commands)
         try:
-            self._choices = list(self.app.command_choices())
+            self._choices = list(self.app.commands.choices())
         except Exception:
             log.debug("CommandsPage._on_language failed", exc_info=True)
             self._choices = []
@@ -472,8 +472,8 @@ class CommandsPage(ui.Page):
         try:
             total = (sum(len(rows) for _g, rows in logic.filter_builtins(
                 self.app.builtin_commands, words))
-                + len(logic.filter_commands(self.app.custom_commands(), words))
-                + len(logic.filter_aliases(self.app.aliases(), words)))
+                + len(logic.filter_commands(self.app.commands.custom(), words))
+                + len(logic.filter_aliases(self.app.commands.aliases(), words)))
         except Exception:
             log.debug("CommandsPage._update_search_result failed", exc_info=True)
             return
