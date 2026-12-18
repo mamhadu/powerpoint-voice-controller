@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 from array import array
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -521,20 +522,36 @@ def _act(name, arg=None):
     return (actions.action(name, arg),)
 
 
-# The tables below follow the active speech language (languages.py) and are
-# re-bound by set_language(). They start in English.
-LANGUAGE = languages.current()
+# Matching tables of the active speech language (languages.py). They are
+# replaced as ONE object by set_language(), so a match running on the
+# recognition thread never mixes two languages: each match reads _tables
+# once and uses that snapshot throughout.
+@dataclass(frozen=True)
+class _Tables:
+    language: languages.Language
+    # (phrase, command name, steps). Phrases are matched after filler words
+    # are removed, so "go to the beginning" == "go to beginning". The first
+    # phrase listed for a command is its canonical phrase.
+    commands: tuple
+    fillers: frozenset           # politeness / articles, ignored
+    word_aliases: dict           # known Vosk mis-recognitions per word
+    goto_prefixes: tuple         # "go to" ...
+    slide_words: frozenset       # "slide" ...
 
-# (phrase, command name, steps). Phrases are matched after filler
-# words are removed, so "go to the beginning" == "go to beginning".
-# The first phrase listed for a command is its canonical phrase.
-COMMANDS = ()
 
-# Words ignored when matching (politeness / articles).
-FILLER_WORDS = frozenset()
+def _make_tables(language):
+    return _Tables(
+        language=language,
+        commands=tuple((phrase, name, _act(action))
+                       for phrase, name, action in language.commands),
+        fillers=language.fillers,
+        word_aliases=language.word_aliases,
+        goto_prefixes=language.goto_prefixes,
+        slide_words=language.slide_words,
+    )
 
-# Known Vosk mis-recognitions, per expected word.
-WORD_ALIASES = {}
+
+_tables = _make_tables(languages.current())
 
 # Fuzzy (similarity) matching is only allowed for longer words;
 # short words must match exactly or via an alias.
@@ -545,31 +562,17 @@ FUZZY_MIN_RATIO = 0.80
 # so ordinary sentences that merely contain a command are ignored.
 MAX_EXTRA_WORDS = 1
 
-# "go to slide N" / "slide N"
-GOTO_PREFIXES = ()
-GOTO_SLIDE_PREFIX = ()          # first entry of GOTO_PREFIXES
-GOTO_SLIDE_WORDS = frozenset()
-NUMBER_WORDS = ()
 MAX_SLIDE_NUMBER = languages.MAX_SLIDE_NUMBER
 
 
-def _bind_language(language):
-    """Point the matching tables at LANGUAGE (no side effects elsewhere)."""
-    global LANGUAGE, COMMANDS, FILLER_WORDS, WORD_ALIASES
-    global GOTO_PREFIXES, GOTO_SLIDE_PREFIX, GOTO_SLIDE_WORDS, NUMBER_WORDS
-    LANGUAGE = language
-    COMMANDS = tuple(
-        (phrase, name, _act(action)) for phrase, name, action in language.commands
-    )
-    FILLER_WORDS = language.fillers
-    WORD_ALIASES = language.word_aliases
-    GOTO_PREFIXES = language.goto_prefixes
-    GOTO_SLIDE_PREFIX = language.goto_prefixes[0]
-    GOTO_SLIDE_WORDS = language.slide_words
-    NUMBER_WORDS = language.number_words
+def current_language():
+    """The Language the matching tables belong to."""
+    return _tables.language
 
 
-_bind_language(LANGUAGE)
+def builtin_commands():
+    """(phrase, command name, steps) of the active language."""
+    return _tables.commands
 
 
 def set_language(code):
@@ -579,8 +582,9 @@ def set_language(code):
     between utterances; a different model needs the capture restarted (the
     GUI does that) because the loaded Vosk model belongs to one language.
     """
+    global _tables
     language = languages.set_current(code)
-    _bind_language(language)
+    _tables = _make_tables(language)          # one assignment: atomic
     try:
         import vocabulary
         vocabulary.changed()
@@ -660,12 +664,13 @@ def _match_extra(text):
     return None
 
 
-def command_choices():
+def command_choices(t=None):
     """Canonical, human-readable command phrases (e.g. for a dropdown)."""
+    t = t or _tables
     choices = []
     seen = set()
 
-    for phrase, name, _steps in COMMANDS:
+    for phrase, name, _steps in t.commands:
         if name not in seen:
             seen.add(name)
             choices.append(phrase)
@@ -678,15 +683,16 @@ user_aliases.set_target_validator(
 )
 
 
-def tokenize(text):
-    return [word for word in languages.words(text) if word not in FILLER_WORDS]
+def tokenize(text, t=None):
+    fillers = (t or _tables).fillers
+    return [word for word in languages.words(text) if word not in fillers]
 
 
-def word_matches(heard, expected):
+def word_matches(heard, expected, t=None):
     if heard == expected:
         return True
 
-    if heard in WORD_ALIASES.get(expected, ()):
+    if heard in (t or _tables).word_aliases.get(expected, ()):
         return True
 
     # Accents are optional (typed phrases, or a model spelling without them).
@@ -700,30 +706,32 @@ def word_matches(heard, expected):
     return False
 
 
-def parse_number(words):
+def parse_number(words, t=None):
     """Parse spoken digits/words (1..999) in the active language, or None."""
-    return LANGUAGE.parse_number(list(words))
+    return (t or _tables).language.parse_number(list(words))
 
 
-def _goto_rest(heard):
+def _goto_rest(heard, t):
     """Words after a "go to" prefix of the active language, or None."""
-    for prefix in GOTO_PREFIXES:
+    for prefix in t.goto_prefixes:
         size = len(prefix)
         if len(heard) > size and tuple(heard[:size]) == prefix:
             return list(heard[size:])
     return None
 
 
-def _is_slide_word(word, fuzzy=False):
-    if word in GOTO_SLIDE_WORDS:
+def _is_slide_word(word, t, fuzzy=False):
+    if word in t.slide_words:
         return True
-    return fuzzy and any(word_matches(word, t) for t in LANGUAGE.slide_targets)
+    return fuzzy and any(word_matches(word, target, t)
+                         for target in t.language.slide_targets)
 
 
-def match_slide_number(heard):
+def match_slide_number(heard, t=None):
     """Match "go to slide N" / "slide N" -> (name, steps) or None."""
+    t = t or _tables
     words = list(heard)
-    rest = _goto_rest(words)
+    rest = _goto_rest(words, t)
 
     if rest is not None and len(rest) >= 1:
         words = rest
@@ -731,10 +739,10 @@ def match_slide_number(heard):
     else:
         fuzzy = False
 
-    if len(words) < 2 or not _is_slide_word(words[0], fuzzy):
+    if len(words) < 2 or not _is_slide_word(words[0], t, fuzzy):
         return None
 
-    number = parse_number(words[1:])
+    number = parse_number(words[1:], t)
 
     if number is None:
         return None
@@ -742,20 +750,20 @@ def match_slide_number(heard):
     return f"Go to slide {number}", _act(actions.GOTO, number)
 
 
-def _match_goto_builtin(heard):
+def _match_goto_builtin(heard, t):
     """"go to the last slide" -> the built-in "last slide" command.
 
     Only phrases of built-in commands ending in a slide word are accepted
     after "go to", and they must match exactly (no extra words).
     """
-    rest = _goto_rest(heard)
+    rest = _goto_rest(heard, t)
     if rest is None or not rest:
         return None
 
-    for phrase, _name, _steps in COMMANDS:
-        tokens = tokenize(phrase)
-        if len(tokens) > 1 and tokens[-1] in GOTO_SLIDE_WORDS:
-            builtin = _match_phrase(rest, phrase)
+    for phrase, _name, _steps in t.commands:
+        tokens = tokenize(phrase, t)
+        if len(tokens) > 1 and tokens[-1] in t.slide_words:
+            builtin = _match_phrase(rest, phrase, t)
 
             if builtin is not None:
                 return builtin
@@ -763,13 +771,13 @@ def _match_goto_builtin(heard):
     return None
 
 
-def _match_phrase(heard, wanted):
+def _match_phrase(heard, wanted, t):
     """Match one canonical phrase (by its tokens) against heard tokens."""
-    for phrase, command, steps in COMMANDS:
+    for phrase, command, steps in t.commands:
         if wanted is not None and phrase != wanted:
             continue
 
-        expected = tokenize(phrase)
+        expected = tokenize(phrase, t)
         size = len(expected)
         extra = 0 if wanted is not None else MAX_EXTRA_WORDS
 
@@ -780,7 +788,8 @@ def _match_phrase(heard, wanted):
             window = heard[start:start + size]
 
             if all(
-                word_matches(h, e) for h, e in zip(window, expected, strict=True)
+                word_matches(h, e, t)
+                for h, e in zip(window, expected, strict=True)
             ):
                 return command, steps
 
@@ -796,11 +805,11 @@ def _command_name_in_any_language(phrase):
     return None
 
 
-def _command_by_name(name):
+def _command_by_name(name, t):
     """(command, steps) of the active language's built-in NAME, or None."""
     if name is None:
         return None
-    for _phrase, command, steps in COMMANDS:
+    for _phrase, command, steps in t.commands:
         if command == name:
             return command, steps
     return None
@@ -819,7 +828,8 @@ def match_command(text):
     words.
     """
 
-    heard = tokenize(text)
+    t = _tables      # one snapshot for the whole match (see _Tables)
+    heard = tokenize(text, t)
 
     if not heard:
         return None
@@ -827,12 +837,12 @@ def match_command(text):
     target = user_aliases.lookup(" ".join(heard))
 
     if target is not None:
-        aliased = _match_phrase(tokenize(target), target)
+        aliased = _match_phrase(tokenize(target, t), target, t)
 
         if aliased is None:
             # The alias was made in another speech language ("next slide"
             # while Portuguese is active): run the same command.
-            aliased = _command_by_name(_command_name_in_any_language(target))
+            aliased = _command_by_name(_command_name_in_any_language(target), t)
 
         if aliased is not None:
             return aliased
@@ -842,17 +852,17 @@ def match_command(text):
     if extra is not None:
         return extra
 
-    numbered = match_slide_number(heard)
+    numbered = match_slide_number(heard, t)
 
     if numbered is not None:
         return numbered
 
-    goto_builtin = _match_goto_builtin(heard)
+    goto_builtin = _match_goto_builtin(heard, t)
 
     if goto_builtin is not None:
         return goto_builtin
 
-    return _match_phrase(heard, None)
+    return _match_phrase(heard, None, t)
 
 
 # ============================================================

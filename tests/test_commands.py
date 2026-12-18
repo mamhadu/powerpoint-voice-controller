@@ -116,7 +116,7 @@ def test_action_steps():
 
 
 def test_all_builtin_steps_are_valid():
-    for _phrase, _name, steps in engine.COMMANDS:
+    for _phrase, _name, steps in engine.builtin_commands():
         assert steps and all(actions.is_valid_step(s) for s in steps)
 
 
