@@ -74,7 +74,7 @@ class Commands:
             self.editor = None
 
         self.editor = CommandEditorDialog(
-            self.app.root, self.app.legacy_colors(), on_saved=saved,
+            self.app.root, on_saved=saved,
             entry=entry, dark=self.app.theme_name == "dark", on_closed=closed,
         )
 

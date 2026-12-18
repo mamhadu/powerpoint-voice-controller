@@ -60,7 +60,7 @@ class Profiles:
             messagebox.showerror("Import profile", str(exc), parent=root)
             return
         ImportModeDialog(
-            root, self.app.legacy_colors(),
+            root,
             gui_logic.profile_preview_text(profile, os.path.basename(path)),
             on_choice=lambda mode, device: self.run_import(path, mode, device),
             offer_device=gui_logic.profile_has_device(profile),

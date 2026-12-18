@@ -62,10 +62,20 @@ def test_forced_themes_ignore_system():
     assert theme.resolve_theme("dark", light_reader) == "dark"
 
 
-def test_palettes_complete_and_distinct():
-    light, dark = theme.palette("light"), theme.palette("dark")
-    assert set(light) == set(dark)
-    assert light["bg"] != dark["bg"]
-    assert theme.palette("nonsense") is light
-    for colors in (light, dark):
-        assert all(v.startswith("#") and len(v) == 7 for v in colors.values())
+
+
+def test_combobox_list_uses_the_token_colours(tk_root):
+    from tkinter import ttk
+
+    from ui import theme as ui_theme
+
+    combo = ttk.Combobox(tk_root, values=["a", "b"])
+    try:
+        ui_theme.restyle_combobox_popdown(combo)
+        popdown = str(combo.tk.call("ttk::combobox::PopdownWindow", str(combo)))
+        c = ui_theme.palette()
+        listbox = f"{popdown}.f.l"
+        assert str(combo.tk.call(listbox, "cget", "-background")) == c["layer2"]
+        assert str(combo.tk.call(listbox, "cget", "-selectbackground")) == c["accent"]
+    finally:
+        combo.destroy()

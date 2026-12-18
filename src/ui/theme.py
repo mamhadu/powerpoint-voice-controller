@@ -237,11 +237,26 @@ def apply(root, name):
 def _restyle_existing(widget):
     """Recolour the drop-down lists of existing comboboxes (new ones use the
     option database)."""
-    legacy = win_theme.palette(current())
     for child in widget.winfo_children():
         if isinstance(child, ttk.Combobox):
-            win_theme.restyle_combobox_popdown(child, legacy)
+            restyle_combobox_popdown(child)
         _restyle_existing(child)
+
+
+def restyle_combobox_popdown(combobox):
+    """Recolour the already-created drop-down list of a ttk Combobox."""
+    c = palette()
+    try:
+        popdown = str(combobox.tk.call("ttk::combobox::PopdownWindow",
+                                       str(combobox)))
+        combobox.tk.call(
+            f"{popdown}.f.l", "configure",
+            "-background", c["layer2"], "-foreground", c["text_primary"],
+            "-selectbackground", c["accent"],
+            "-selectforeground", c["on_accent"],
+        )
+    except tk.TclError:
+        log.debug("Combobox list not restyled", exc_info=True)
 
 
 def _configure_styles(style, c):
@@ -370,7 +385,7 @@ def style_classic(widget, role="field"):
         except tk.TclError:
             pass
     if isinstance(widget, ttk.Combobox):
-        win_theme.restyle_combobox_popdown(widget, win_theme.palette(current()))
+        restyle_combobox_popdown(widget)
 
 
 # ------------------------------------------------------------

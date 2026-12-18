@@ -17,7 +17,7 @@ A page never imports the engine (`power_point_voice_controller`),
 src/
   power_point_voice_gui.py   entry point (stdout/stderr -> queue, ui.app.run)
   gui_logic.py               pure logic (app states, activity feed, meter, ...)
-  theme.py                   Windows theme detection, title bar, legacy colours
+  theme.py                   Windows theme detection, dark title bar
   overlay.py / tray.py       toast window / tray icon (colours from ui.tokens)
   ui/
     tokens.py                design tokens (pure)

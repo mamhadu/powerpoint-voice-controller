@@ -347,10 +347,6 @@ class App:
             self.overlay.set_colors(ui_theme.palette())
         self.emit("theme", name)
 
-    def legacy_colors(self):
-        """Flat colour dict for the Toplevel dialogs."""
-        return win_theme.palette(self.theme_name)
-
     # ========================================================
     # State
     # ========================================================
@@ -497,7 +493,7 @@ class App:
         if not self.window_visible or self.root.state() == "withdrawn":
             self.show_window()
         self.model_dialog = ModelDownloadDialog(
-            self.root, self.post, self.legacy_colors(),
+            self.root, self.post,
             on_installed=self._on_model_installed,
             on_closed=self._on_model_dialog_closed,
             dark=self.theme_name == "dark",

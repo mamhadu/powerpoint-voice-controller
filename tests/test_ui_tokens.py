@@ -3,7 +3,6 @@ import re
 import pytest
 
 import gui_logic
-import theme
 from ui import tokens
 
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -105,8 +104,3 @@ def test_font_spec_fallbacks_and_scaling():
         assert size < 0 and weight in ("normal", "bold")
 
 
-def test_legacy_dialog_palette_is_built_from_tokens():
-    for name in tokens.THEMES:
-        legacy = theme.palette(name)
-        assert legacy["bg"] == tokens.PALETTES[name]["base"]
-        assert legacy["select_bg"] == tokens.PALETTES[name]["accent"]

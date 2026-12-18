@@ -454,10 +454,9 @@ class FlashOverlay:
         return self._visible
 
     def set_colors(self, colors):
-        """COLORS: a token palette (ui.tokens.palette()); the old flat dict
-        with overlay_bg/overlay_fg keys is accepted too."""
-        background = colors.get("toast_bg") or colors["overlay_bg"]
-        foreground = colors.get("toast_fg") or colors["overlay_fg"]
+        """COLORS: a token palette (ui.tokens.palette())."""
+        background = colors["toast_bg"]
+        foreground = colors["toast_fg"]
         border = colors.get("toast_border") or tokens.mix(
             background, foreground, 0.2)
         self._colors = {
