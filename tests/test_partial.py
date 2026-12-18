@@ -1,14 +1,10 @@
 import json
-import sys
 import threading
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import power_point_voice_controller as engine  # noqa: E402
-import vocabulary  # noqa: E402
+import power_point_voice_controller as engine
+import vocabulary
 
 
 class FakeRecognizer:
@@ -229,7 +225,7 @@ def test_create_recognizer_passes_grammar(monkeypatch):
     engine._grammar_dirty.set()
     engine.create_recognizer("model", 16000)
     assert len(calls) == 1
-    model, rate, grammar_json = calls[0]
+    _model, _rate, grammar_json = calls[0]
     assert "[unk]" in json.loads(grammar_json)
     assert not engine._grammar_dirty.is_set()
 

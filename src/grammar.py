@@ -31,8 +31,8 @@ NUMBER_WORDS = (
 # Vosk homophones of number words, accepted by the number parser.
 NUMBER_HOMOPHONES = ("to", "too", "for", "won", "ate")
 
-# Words of newer commands ("white screen", "go back"); listed explicitly so the grammar has them even
-# before the engine's command table contains them.
+# Words of newer commands ("white screen", "go back"); listed explicitly so the
+# grammar has them even before the engine's command table contains them.
 BASE_PHRASES = (
     "next slide", "previous slide", "first slide", "last slide",
     "go to slide", "go back", "black screen", "white screen", "resume",
@@ -70,9 +70,9 @@ def _engine_phrases():
         for entry in entries:
             if isinstance(entry, str):
                 phrases.append(entry)
-            elif isinstance(entry, (tuple, list)) and entry:
-                if isinstance(entry[0], str):
-                    phrases.append(entry[0])
+            elif (isinstance(entry, (tuple, list)) and entry
+                  and isinstance(entry[0], str)):
+                phrases.append(entry[0])
     except Exception:
         pass
 
@@ -117,7 +117,7 @@ def _language_phrases():
         sources += list(language.homophones)
         for prefix in language.goto_prefixes:
             for slide in language.slide_targets:
-                sources.append(" ".join(prefix + (slide,)))
+                sources.append(" ".join((*prefix, slide)))
     return sources
 
 

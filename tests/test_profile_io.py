@@ -1,15 +1,11 @@
 import json
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import command_map  # noqa: E402
-import profile_io  # noqa: E402
-import settings  # noqa: E402
-import user_aliases  # noqa: E402
+import command_map
+import profile_io
+import settings
+import user_aliases
 
 KNOWN_TARGETS = {"next slide", "previous slide", "black screen", "resume"}
 

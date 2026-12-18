@@ -99,7 +99,7 @@ class SearchEntry:
 
     def haystack(self):
         return normalize(" ".join(
-            (self.group, self.title, self.description) + tuple(self.keywords)))
+            (self.group, self.title, self.description, *self.keywords)))
 
 
 def normalize(text):
@@ -117,11 +117,6 @@ def matches(entry, query):
         return True
     hay = entry.haystack()
     return all(word in hay for word in words)
-
-
-def filter_entries(entries, query):
-    """Keys of the entries matching QUERY, in their original order."""
-    return [entry.key for entry in entries if matches(entry, query)]
 
 
 def visible_groups(entries, query):

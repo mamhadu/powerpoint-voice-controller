@@ -14,45 +14,13 @@ from pathlib import Path
 from ui import tokens
 
 # ------------------------------------------------------------
-# Status colours (tray icon dot; theme independent, see ui/tokens.py)
+# Audio device states
 # ------------------------------------------------------------
-
-COLOR_GREY = tokens.STATUS_SOLID["idle"].lower()
-COLOR_RED = tokens.STATUS_SOLID["error"].lower()
-COLOR_GREEN = tokens.STATUS_SOLID["listening"].lower()
-COLOR_AMBER = tokens.STATUS_SOLID["paused"].lower()
 
 # Same string values as the engine's AUDIO_* constants.
 STATE_NONE = "none"
 STATE_NOT_READY = "not_ready"
 STATE_READY = "ready"
-
-
-def status_color(running, audio_state):
-    """Colour of the status light: grey = no device, red = not ready,
-    green = listening."""
-    if not running:
-        return COLOR_GREY
-    if audio_state == STATE_READY:
-        return COLOR_GREEN
-    if audio_state == STATE_NOT_READY:
-        return COLOR_RED
-    return COLOR_GREY
-
-
-def status_text(running, audio_state):
-    if not running:
-        return "No device available"
-    if audio_state == STATE_READY:
-        return "Device ready"
-    if audio_state == STATE_NOT_READY:
-        return "Device not ready"
-    return "No device available"
-
-
-def tray_status_color(running, audio_state):
-    """Colour of the dot overlaid on the tray icon (same as the light)."""
-    return status_color(running, audio_state)
 
 
 # ------------------------------------------------------------
@@ -298,17 +266,6 @@ class MisheardLog:
 # On-screen flash
 # ------------------------------------------------------------
 
-def flash_alpha(elapsed, hold=0.6, fade=0.4, max_alpha=0.92):
-    """Opacity of the flash `elapsed` seconds after it appeared; 0 when over."""
-    if elapsed < 0:
-        return max_alpha
-    if elapsed < hold:
-        return max_alpha
-    if elapsed >= hold + fade:
-        return 0.0
-    return max_alpha * (1.0 - (elapsed - hold) / fade)
-
-
 # ------------------------------------------------------------
 # Resources and update messages
 # ------------------------------------------------------------
@@ -463,17 +420,6 @@ class ActivityRecord:
     @property
     def understood(self):
         return self.status == ACTIVITY_MATCHED
-
-    def result_text(self):
-        """Short outcome for a feed row."""
-        if self.status == ACTIVITY_MATCHED:
-            return self.command or "Command"
-        if self.status == ACTIVITY_UNRECOGNISED:
-            return "Not understood"
-        if self.status == ACTIVITY_IGNORED:
-            return self.note or "No action"
-        return "..."
-
 
 class ActivityLog:
     """Utterance records, oldest first (used on the Tk thread only)."""
@@ -641,35 +587,6 @@ def slide_position(state):
     return f"{state['slide']}/{state['total']}"
 
 
-def slide_readout(state):
-    """One-line readout, e.g. "Slide 7/24 · next: Pricing"."""
-    state = normalize_slide_state(state)
-    position = slide_position(state)
-    if not position:
-        return "No slideshow running"
-
-    parts = [f"Slide {position}"]
-    if state["slide"] >= state["total"]:
-        parts.append("last slide")
-    elif state["next_title"]:
-        parts.append(f"next: {state['next_title']}")
-    else:
-        parts.append(f"next: slide {state['slide'] + 1}")
-    if state["black"]:
-        parts.append("black screen")
-    elif state["white"]:
-        parts.append("white screen")
-    return f" {DOT} ".join(parts)
-
-
-def slide_title_text(state):
-    """Title line under the readout ("" when unknown)."""
-    state = normalize_slide_state(state)
-    if state is None or not state["title"]:
-        return ""
-    return f"Current: {state['title']}"
-
-
 def notes_text(state):
     """Text for the speaker notes panel."""
     state = normalize_slide_state(state)
@@ -679,15 +596,6 @@ def notes_text(state):
         return "(This slide has no speaker notes.)"
     # PowerPoint separates paragraphs with a carriage return.
     return state["notes"].replace("\r\n", "\n").replace("\r", "\n")
-
-
-def flash_text(command_name, state):
-    """On-screen flash after a command, e.g. "Next slide · 8/24"."""
-    name = str(command_name or "").strip()
-    position = slide_position(state)
-    if not position:
-        return name
-    return f"{name} {DOT} {position}" if name else position
 
 
 # ------------------------------------------------------------
@@ -735,7 +643,7 @@ def approx_megabytes(size):
         mb = int(size) / MEGABYTE
     except (TypeError, ValueError):
         return 0
-    return int(round(mb / 10.0) * 10) if mb >= 10 else int(round(mb))
+    return round(mb / 10.0) * 10 if mb >= 10 else round(mb)
 
 
 def model_intro_text(model_name, size, host="alphacephei.com",

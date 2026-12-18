@@ -15,8 +15,7 @@ from tkinter import ttk
 import gui_logic
 from ui import commands_logic as logic
 from ui import components as ui
-from ui import icons
-from ui import layout
+from ui import icons, layout
 
 GROUP_ICONS = {"Navigation": "slide", "Screen": "window",
                "Slideshow": "play", "Other": "commands"}

@@ -138,7 +138,7 @@ def test_resize_freezes_until_still_then_repaints_once():
 
 
 def test_events_of_child_widgets_are_ignored():
-    root, user32, live, event = _live()
+    _root, user32, live, event = _live()
     event(900, 760)
     event(500, 300, widget=object())
     assert not live.frozen and not user32.calls

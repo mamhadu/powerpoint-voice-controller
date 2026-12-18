@@ -2,7 +2,7 @@
 import json
 import os
 import tempfile
-from dataclasses import dataclass, fields, asdict
+from dataclasses import asdict, dataclass, fields
 
 import languages
 from app_paths import app_data_dir
@@ -56,7 +56,7 @@ def load():
     """Load settings; missing/corrupt file or bad keys fall back to defaults."""
     settings = Settings()
     try:
-        with open(settings_path(), "r", encoding="utf-8") as f:
+        with open(settings_path(), encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
         return settings

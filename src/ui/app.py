@@ -25,13 +25,13 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox
 
-import power_point_voice_controller as engine
 import app_reset
 import command_map
 import feedback
 import gui_logic
 import languages
 import model_manager
+import power_point_voice_controller as engine
 import powerpoint
 import profile_io
 import settings as settings_store

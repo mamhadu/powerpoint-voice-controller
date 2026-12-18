@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 PIL = pytest.importorskip("PIL")
-from PIL import Image  # noqa: E402
+from PIL import Image  # noqa: E402  (only after the skip check)
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 EXPECTED = {(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)}

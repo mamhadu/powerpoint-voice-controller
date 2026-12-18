@@ -1,14 +1,10 @@
 import re
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import gui_logic  # noqa: E402
-import theme  # noqa: E402
-from ui import tokens  # noqa: E402
+import gui_logic
+import theme
+from ui import tokens
 
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 SURFACES = ("base", "card", "card_hover", "layer2", "nav_selected",
@@ -64,8 +60,7 @@ def test_mix():
 
 
 def test_spacing_scale_is_the_8pt_grid():
-    assert tokens.SPACING == (4, 8, 12, 16, 24, 32)
-    assert sorted(tokens.SPACE.values()) == list(tokens.SPACING)
+    assert sorted(tokens.SPACE.values()) == [4, 8, 12, 16, 24, 32]
 
 
 def test_every_app_state_has_a_colour():
@@ -79,10 +74,12 @@ def test_every_app_state_has_a_colour():
 
 
 def test_tray_colours_come_from_the_tokens():
-    assert gui_logic.COLOR_GREEN == tokens.STATUS_SOLID["listening"].lower()
+    assert gui_logic.app_state_tray_color("listening") == \
+        tokens.STATUS_SOLID["listening"].lower()
     assert gui_logic.app_state_tray_color("paused") == \
         tokens.STATUS_SOLID["paused"].lower()
-    assert gui_logic.app_state_tray_color("not_ready") == gui_logic.COLOR_RED
+    assert gui_logic.app_state_tray_color("not_ready") == \
+        tokens.STATUS_SOLID["error"].lower()
 
 
 def test_font_spec_prefers_segoe_ui_variable():
@@ -104,7 +101,7 @@ def test_font_spec_fallbacks_and_scaling():
         "Segoe UI", -18, "normal")
     assert tokens.font_spec("unknown-role", ["Segoe UI"])[1] == -14
     for role in tokens.TYPE_RAMP:
-        family, size, weight = tokens.font_spec(role, ["Segoe UI"])
+        _family, size, weight = tokens.font_spec(role, ["Segoe UI"])
         assert size < 0 and weight in ("normal", "bold")
 
 

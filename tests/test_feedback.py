@@ -1,14 +1,10 @@
 import io
-import sys
 import threading
 import wave
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import feedback  # noqa: E402
+import feedback
 
 
 class FakeWinsound:
@@ -61,17 +57,6 @@ def test_success_plays_wav_from_memory(monkeypatch):
     assert fake.beeps == []
 
 
-def test_success_and_ignored_are_distinct(monkeypatch):
-    assert feedback.SUCCESS_NOTES != feedback.IGNORED_NOTES
-    assert (max(f for f, _ in feedback.SUCCESS_NOTES)
-            > max(f for f, _ in feedback.IGNORED_NOTES))
-    fake = FakeWinsound()
-    monkeypatch.setattr(feedback, "winsound", fake)
-    feedback.play_ignored()
-    assert fake.done.wait(2)
-    assert fake.played
-
-
 def test_wav_fades_in_and_out():
     data = feedback.make_wav(((1000, 50),))
     with wave.open(io.BytesIO(data), "rb") as clip:
@@ -97,7 +82,6 @@ def test_disabled_is_silent(monkeypatch):
     monkeypatch.setattr(feedback, "winsound", fake)
     feedback.set_enabled(False)
     feedback.play_success()
-    feedback.play_ignored()
     assert not fake.done.wait(0.2)
     assert fake.played == [] and fake.beeps == []
 
@@ -105,7 +89,6 @@ def test_disabled_is_silent(monkeypatch):
 def test_unavailable_winsound_is_noop(monkeypatch):
     monkeypatch.setattr(feedback, "winsound", None)
     feedback.play_success()
-    feedback.play_ignored()
 
 
 def test_errors_swallowed(monkeypatch):

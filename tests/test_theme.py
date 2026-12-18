@@ -1,12 +1,7 @@
 import sys
 import types
-from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import theme  # noqa: E402
+import theme
 
 
 def fake_winreg(value=None, error=None):

@@ -6,6 +6,7 @@
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
+ruff check src tests scripts    # lint (rules in pyproject.toml)
 pytest
 .\scripts\download_model.ps1   # only to run the app from source
 ```

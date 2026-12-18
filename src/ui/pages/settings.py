@@ -13,8 +13,7 @@ from tkinter import ttk
 
 import settings as settings_store
 from ui import components as ui
-from ui import icons
-from ui import layout
+from ui import icons, layout
 from ui import settings_logic as logic
 from ui import theme as ui_theme
 

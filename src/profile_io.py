@@ -56,17 +56,23 @@ class ImportSummary:
     def text(self):
         """Return a short multi-line, user-facing description."""
         lines = [
-            f"Aliases: {self.aliases_added} added, {self.aliases_replaced} replaced, "
+            f"Aliases: {self.aliases_added} added, "
+            f"{self.aliases_replaced} replaced, "
             f"{self.aliases_unchanged} unchanged, {self.aliases_removed} removed.",
-            f"Commands: {self.commands_added} added, {self.commands_replaced} replaced, "
-            f"{self.commands_unchanged} unchanged, {self.commands_removed} removed.",
+            f"Commands: {self.commands_added} added, "
+            f"{self.commands_replaced} replaced, "
+            f"{self.commands_unchanged} unchanged, "
+            f"{self.commands_removed} removed.",
         ]
         if self.settings_changed:
             lines.append("Settings changed: " + ", ".join(self.settings_changed) + ".")
         else:
             lines.append("Settings: no changes.")
         if self.skipped:
-            lines.append(f"Skipped {len(self.skipped)} invalid entr{'y' if len(self.skipped) == 1 else 'ies'}:")
+            count = len(self.skipped)
+            lines.append(
+                f"Skipped {count} invalid entr{'y' if count == 1 else 'ies'}:"
+            )
             lines.extend("  - " + message for message in self.skipped)
         lines.extend("Error: " + message for message in self.errors)
         return "\n".join(lines)
@@ -111,7 +117,8 @@ def export_profile(path, include_device=False):
     temp = path.with_name(path.name + ".tmp")
 
     try:
-        temp.write_text(json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8")
+        temp.write_text(json.dumps(profile, indent=2, ensure_ascii=False),
+                        encoding="utf-8")
         os.replace(temp, path)
     except OSError:
         try:
@@ -156,15 +163,23 @@ def read_profile(path, strict=True):
     except FileNotFoundError:
         raise ProfileError(f"The file {path.name} does not exist.") from None
     except (OSError, UnicodeDecodeError) as error:
-        raise ProfileError(f"The file {path.name} could not be read ({error}).") from None
+        raise ProfileError(
+            f"The file {path.name} could not be read ({error})."
+        ) from None
 
     try:
         data = json.loads(text)
     except ValueError:
-        raise ProfileError(f"The file {path.name} is damaged or is not a profile (invalid JSON).") from None
+        raise ProfileError(
+            f"The file {path.name} is damaged or is not a profile "
+            "(invalid JSON)."
+        ) from None
 
     if not isinstance(data, dict) or data.get("format") != PROFILE_FORMAT:
-        raise ProfileError(f"The file {path.name} is not a PowerPoint Voice Controller profile.")
+        raise ProfileError(
+            f"The file {path.name} is not a PowerPoint Voice Controller "
+            "profile."
+        )
 
     version = data.get("version")
     if isinstance(version, bool) or not isinstance(version, int) or version < 1:
@@ -191,7 +206,10 @@ def read_profile(path, strict=True):
             problem = _command_problem(item)
             if problem:
                 label = item.get("phrase") if isinstance(item, dict) else None
-                raise ProfileError(f"Command {label or index!r} in the profile is not valid: {problem}.")
+                raise ProfileError(
+                    f"Command {label or index!r} in the profile is not "
+                    f"valid: {problem}."
+                )
 
     return data
 
@@ -278,7 +296,9 @@ def _import_commands(data, mode, summary):
         before = existing.get(phrase_n)
 
         try:
-            entry = command_map.add_command(item.get("phrase", ""), item.get("steps"), item.get("name"))
+            entry = command_map.add_command(
+                item.get("phrase", ""), item.get("steps"), item.get("name")
+            )
         except (ValueError, TypeError) as error:
             summary.skipped.append(f"Command {label}: {error}")
             continue

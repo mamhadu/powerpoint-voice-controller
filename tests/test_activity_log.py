@@ -1,12 +1,8 @@
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import gui_logic as g  # noqa: E402
-import settings  # noqa: E402
+import gui_logic as g
+import settings
 
 
 class Clock:
@@ -33,7 +29,7 @@ def test_recognised_then_command_is_one_matched_record(log):
     assert record.command == "Next slide"
     assert record.status == g.ACTIVITY_MATCHED and record.understood
     assert record.routes == ["next via COM: ok"]
-    assert record.result_text() == "Next slide"
+    assert record.status == g.ACTIVITY_MATCHED and record.command == "Next slide"
     assert len(log) == 1
 
 
@@ -46,7 +42,7 @@ def test_unmatched_marks_the_record_and_counts_unread(log):
     log.feed_line("[RECOGNIZED] banana phone")
     record = log.mark_unmatched("Banana  phone")
     assert record.status == g.ACTIVITY_UNRECOGNISED
-    assert record.result_text() == "Not understood"
+    assert record.status == g.ACTIVITY_UNRECOGNISED
     assert len(log) == 1
     assert log.unread_unrecognised == 1
     assert log.unrecognised() == [record]
@@ -77,13 +73,13 @@ def test_pending_records_expire_as_no_action(log):
     clock.now += g.ActivityLog.PENDING_TIMEOUT
     assert log.expire() == [record]
     assert record.status == g.ACTIVITY_IGNORED
-    assert record.result_text() == "No action"
+    assert record.status == g.ACTIVITY_IGNORED and record.note == "No action"
 
 
 def test_paused_records_say_so(log):
     record = log.feed_line("[RECOGNIZED] next slide", voice_enabled=False)[0]
     log.expire(now=log.clock() + 10)
-    assert record.paused and record.result_text() == "Voice paused"
+    assert record.paused and record.note == "Voice paused"
 
 
 def test_command_noise_lines_are_ignored(log):

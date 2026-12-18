@@ -216,11 +216,6 @@ def restart_elapsed(elapsed_ms):
     return FADE_IN_MS * t
 
 
-def frame_count(duration_ms, frame_ms=FRAME_MS):
-    """Number of animation steps for DURATION_MS at FRAME_MS per step."""
-    return max(1, -(-int(duration_ms) // int(frame_ms)))
-
-
 def no_focus_ex_style(current):
     """Extended window style with the no-focus, click-through flags added."""
     return current | NO_FOCUS_STYLES
@@ -264,21 +259,6 @@ def _user32():
     return _win["user32"]
 
 
-def foreground_window():
-    """HWND of the foreground window (0 if unknown)."""
-    try:
-        return _user32().GetForegroundWindow() or 0
-    except Exception:
-        return 0
-
-
-def ex_style(hwnd):
-    try:
-        return _user32().GetWindowLongW(hwnd, GWL_EXSTYLE) & 0xFFFFFFFF
-    except Exception:
-        return 0
-
-
 def apply_no_focus_styles(hwnd):
     """Add the no-focus styles to a window (best effort, Windows only)."""
     if not hwnd:
@@ -314,18 +294,6 @@ def place_no_activate(hwnd, x, y, width, height):
         return True
     except Exception:
         return False
-
-
-def show_topmost_no_activate(hwnd):
-    try:
-        import ctypes
-
-        _user32().SetWindowPos(
-            hwnd, ctypes.c_void_p(HWND_TOPMOST), 0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-        )
-    except Exception:
-        pass
 
 
 def work_area_for(hwnd=None):
@@ -373,8 +341,8 @@ def set_rounded_corners(hwnd, border=None):
     if not hwnd:
         return False
     try:
-        import sys
         import ctypes
+        import sys
 
         if sys.getwindowsversion().build < 22000:
             return False
@@ -614,7 +582,7 @@ class FlashOverlay:
     def _frame_origin(self, travel):
         dx, dy = slide_offset(self.position, self._px(SLIDE_DISTANCE))
         x, y = self._origin
-        return int(round(x + dx * travel)), int(round(y + dy * travel))
+        return round(x + dx * travel), round(y + dy * travel)
 
     def _move(self, x, y):
         width, height = self._size

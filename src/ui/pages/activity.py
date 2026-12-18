@@ -22,10 +22,7 @@ from tkinter import ttk
 
 from ui import activity_logic as logic
 from ui import components as ui
-from ui import icons
-from ui import layout
-from ui import theme
-from ui import tokens
+from ui import icons, layout, theme, tokens
 
 SEARCH_DELAY_MS = 180
 STATUS_CLEAR_MS = 8000
@@ -185,7 +182,7 @@ class Feed(ttk.Frame, ui.Themed):
             cv.create_text(cx1 - px(6), top + chip_h / 2, anchor="e",
                            text=bolt, fill=c["accent_text"],
                            font=self.icon_small or self.f_caption,
-                           tags=tags + ("tip:early",))
+                           tags=(*tags, "tip:early"))
             text_right -= px(18)
 
         # time stamp (left)
@@ -234,7 +231,7 @@ class Feed(ttk.Frame, ui.Themed):
     def _draw_map_button(self, record, x, y, tags):
         cv, c, px = self.canvas, theme.palette(), self.px
         btag = f"map{record.id}"
-        btags = tags + ("map", btag)
+        btags = (*tags, "map", btag)
         label = "Map to…"
         glyph = icons.text_for(cv, "map") if self.icon_button else ""
         gap = px(8) if glyph else 0
@@ -246,7 +243,7 @@ class Feed(ttk.Frame, ui.Themed):
                         px(tokens.RADIUS["control"]),
                         fill=c["card_hover"] if hovered else c["layer2"],
                         outline=c["border"], width=1,
-                        tags=btags + ("mapbg",))
+                        tags=(*btags, "mapbg"))
         tx = x + px(12)
         if glyph:
             cv.create_text(tx, y + height / 2, anchor="w", text=glyph,
@@ -832,7 +829,7 @@ class ActivityPage(ui.Page):
 
     @staticmethod
     def _mono(*extra):
-        return ("Consolas", 10) + extra
+        return ("Consolas", 10, *extra)
 
     def toggle_log(self):
         self._log_open = not self._log_open

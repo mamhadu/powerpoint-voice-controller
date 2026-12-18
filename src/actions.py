@@ -35,9 +35,6 @@ ACTIONS = (
 # Actions that need an argument.
 ACTIONS_WITH_ARG = (GOTO,)
 
-STEP_KINDS = ("action", "press", "hotkey", "type")
-
-
 def action(name, arg=None):
     if name not in ACTIONS:
         raise ValueError(f"Unknown action: {name!r}")

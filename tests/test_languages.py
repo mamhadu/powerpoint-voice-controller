@@ -1,19 +1,15 @@
 """Speech languages: Portugal Portuguese commands, numbers, grammar, model."""
 import json
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import grammar  # noqa: E402
-import languages  # noqa: E402
-import model_manager as mm  # noqa: E402
-import power_point_voice_controller as engine  # noqa: E402
-import settings as settings_store  # noqa: E402
-import user_aliases  # noqa: E402
-from ui import commands_logic, settings_logic  # noqa: E402
+import grammar
+import languages
+import model_manager as mm
+import power_point_voice_controller as engine
+import settings as settings_store
+import user_aliases
+from ui import commands_logic, settings_logic
 
 
 @pytest.fixture(autouse=True)

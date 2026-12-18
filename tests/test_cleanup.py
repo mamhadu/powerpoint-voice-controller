@@ -1,22 +1,18 @@
 """Storage and reset: deleting speech models and erasing all app data."""
 import json
-import sys
 import tkinter as tk
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import app_paths  # noqa: E402
-import app_reset  # noqa: E402
-import command_map  # noqa: E402
-import languages  # noqa: E402
-import model_manager as mm  # noqa: E402
-import power_point_voice_controller as engine  # noqa: E402
-import settings as settings_store  # noqa: E402
-import user_aliases  # noqa: E402
-from ui import settings_logic  # noqa: E402
+import app_paths
+import app_reset
+import command_map
+import languages
+import model_manager as mm
+import power_point_voice_controller as engine
+import settings as settings_store
+import user_aliases
+from ui import settings_logic
 
 EN = languages.ENGLISH
 PT = languages.PORTUGUESE_PT
@@ -186,7 +182,7 @@ def app(data_dir, monkeypatch, tk_root):
     monkeypatch.setattr(ui_app.messagebox, "showinfo",
                         lambda *a, **k: answers["shown"].append(a[0]))
     monkeypatch.setattr(ui_app.messagebox, "showerror",
-                        lambda *a, **k: answers["shown"].append(("error",) + a))
+                        lambda *a, **k: answers["shown"].append(("error", *a)))
     instance = ui_app.App(tk_root)
     instance.answers = answers
     events = []

@@ -1,14 +1,10 @@
-import sys
 import threading
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import actions  # noqa: E402
-import power_point_voice_controller as engine  # noqa: E402
-import user_aliases  # noqa: E402
+import actions
+import power_point_voice_controller as engine
+import user_aliases
 
 
 @pytest.fixture(autouse=True)
@@ -23,7 +19,10 @@ def isolated(tmp_path, monkeypatch):
 def keys(monkeypatch):
     log = []
     monkeypatch.setattr(engine.pyautogui, "press", lambda k, *a, **kw: log.append(("press", k)))
-    typer = lambda s, *a, **kw: log.append(("type", s))
+
+    def typer(s, *a, **kw):
+        log.append(("type", s))
+
     monkeypatch.setattr(engine.pyautogui, "typewrite", typer)
     monkeypatch.setattr(engine.pyautogui, "write", typer)
     monkeypatch.setattr(engine.pyautogui, "hotkey", lambda *k, **kw: log.append(("hotkey", k)))

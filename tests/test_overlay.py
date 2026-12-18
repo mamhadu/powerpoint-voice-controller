@@ -1,14 +1,10 @@
 """Pure parts of the command toast (no display needed)."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import overlay  # noqa: E402
-import settings  # noqa: E402
-from ui import icons  # noqa: E402
+import overlay
+import settings
+from ui import icons
 
 AREA = (0, 40, 1920, 1040)       # e.g. a taskbar at the top
 SIZE = (200, 60)
@@ -61,7 +57,7 @@ def test_toast_detail():
 
 def test_positions_match_settings():
     assert overlay.POSITIONS == settings.OVERLAY_POSITIONS
-    assert overlay.DEFAULT_POSITION == settings.Settings().overlay_position
+    assert settings.Settings().overlay_position == overlay.DEFAULT_POSITION
 
 
 @pytest.mark.parametrize("position, expected", [
@@ -109,8 +105,6 @@ def test_animation_timing_constants():
     assert 120 <= overlay.FADE_IN_MS <= 180
     assert 1000 <= overlay.HOLD_MS <= 1500
     assert 160 <= overlay.FADE_OUT_MS <= 240
-    assert overlay.frame_count(overlay.FADE_IN_MS) == 10
-    assert overlay.frame_count(overlay.FADE_OUT_MS) == 13
 
 
 def test_toast_frame_fade_in_slide_hold_fade_out():
@@ -118,7 +112,7 @@ def test_toast_frame_fade_in_slide_hold_fade_out():
     assert alpha == 0.0 and travel == 1.0
 
     previous = -1.0
-    for step in range(overlay.frame_count(overlay.FADE_IN_MS)):
+    for step in range(-(-overlay.FADE_IN_MS // overlay.FRAME_MS)):
         alpha, travel = overlay.toast_frame(step * overlay.FRAME_MS)
         assert alpha > previous and 0 <= travel <= 1
         previous = alpha

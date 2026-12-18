@@ -6,7 +6,7 @@ Requires Pillow.
 """
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 MASTER = 1024  # drawn large, then downsampled for smooth edges
@@ -59,7 +59,8 @@ def draw_master(size=MASTER):
     stem_bot = int(s * 0.745)
     d.rectangle((cx - lw // 2, stem_top, cx + lw // 2, stem_bot), fill=white)
     d.rounded_rectangle(
-        (cx - int(s * 0.11), stem_bot - lw // 2, cx + int(s * 0.11), stem_bot + lw // 2),
+        (cx - int(s * 0.11), stem_bot - lw // 2,
+         cx + int(s * 0.11), stem_bot + lw // 2),
         radius=lw // 2, fill=white,
     )
 

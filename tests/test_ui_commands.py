@@ -1,10 +1,7 @@
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-import gui_logic  # noqa: E402
-from ui import commands_logic as logic  # noqa: E402
+import gui_logic
+from ui import commands_logic as logic
 
 BUILTINS = gui_logic.BUILTIN_COMMANDS
 

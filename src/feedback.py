@@ -24,10 +24,9 @@ SAMPLE_RATE = 44100
 VOLUME = 0.35          # peak amplitude, 0..1
 FADE_MS = 8            # fade in/out per note, avoids clicks
 
-# A short rising two-note chime for a recognised command, and one lower
-# note for an ignored phrase. Each note: (frequency Hz, duration ms).
+# A short rising two-note chime for a recognised command.
+# Each note: (frequency Hz, duration ms).
 SUCCESS_NOTES = ((880, 70), (1320, 90))
-IGNORED_NOTES = ((400, 90),)
 
 _clips = {}
 _clips_lock = threading.Lock()
@@ -96,6 +95,3 @@ def play_success():
     _play(SUCCESS_NOTES)
 
 
-def play_ignored():
-    """Lower, short tone for an ignored/unrecognised phrase."""
-    _play(IGNORED_NOTES)

@@ -20,10 +20,7 @@ from tkinter import ttk
 import gui_logic
 from ui import components as ui
 from ui import home_logic as logic
-from ui import icons
-from ui import layout
-from ui import theme
-from ui import tokens
+from ui import icons, layout, theme, tokens
 
 LEVEL_MS = 66
 CLOCK_MS = 1000

@@ -1,18 +1,13 @@
 """Audio latency, device rescans, stream watchdog, reset guard, log lines."""
 import queue
-import sys
 import threading
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import app_paths  # noqa: E402
-import app_reset  # noqa: E402
-import power_point_voice_controller as engine  # noqa: E402
-from log_capture import QueueWriter  # noqa: E402
-
+import app_paths
+import app_reset
+import power_point_voice_controller as engine
+from log_capture import QueueWriter
 
 # ---------------- log lines ----------------
 
@@ -69,7 +64,7 @@ def test_audio_blocks_are_short(monkeypatch):
     engine.create_audio_stream({"index": 3, "hostapi": "MME"}, 48000)
     assert seen["blocksize"] == 4800
     # A command fires once its partial has not changed for 0.3 s.
-    assert (engine.PARTIAL_STABLE_COUNT - 1) * engine.AUDIO_BLOCK_SECONDS == pytest.approx(0.3)
+    assert pytest.approx(0.3) == (engine.PARTIAL_STABLE_COUNT - 1) * engine.AUDIO_BLOCK_SECONDS
 
 
 @pytest.fixture

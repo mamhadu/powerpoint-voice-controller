@@ -115,16 +115,6 @@ def describe_steps(steps):
     return "; ".join(command_map.describe_step(step) for step in steps)
 
 
-def command_row(entry):
-    """Listbox text for a stored command dict."""
-    phrase = entry.get("phrase", "")
-    name = entry.get("name") or phrase
-    label = f'"{phrase}"'
-    if name and name != phrase:
-        label += f"  ({name})"
-    return f"{label}  ->  {describe_steps(entry.get('steps') or [])}"
-
-
 def save_command(phrase, steps, name="", original_phrase=None):
     """Validate and store a command; return the stored dict.
 

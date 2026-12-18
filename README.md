@@ -315,8 +315,12 @@ models/     Vosk model for running from source (downloaded, not tracked in git)
 
 ```powershell
 pip install -r requirements-dev.txt
+ruff check src tests scripts
 pytest
 ```
+
+Lint and test settings live in `pyproject.toml`; CI runs both on every pull
+request.
 
 A push to `main` that changes the app itself (source, assets, dependencies
 or build scripts) is built on GitHub Actions and published as a new

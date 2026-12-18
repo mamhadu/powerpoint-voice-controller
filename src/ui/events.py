@@ -14,7 +14,7 @@ App emits from its poll loop.
 class Subscription:
     """Handle returned by subscribe(); call .cancel() to unsubscribe."""
 
-    __slots__ = ("bus", "event", "callback", "active")
+    __slots__ = ("active", "bus", "callback", "event")
 
     def __init__(self, bus, event, callback):
         self.bus = bus

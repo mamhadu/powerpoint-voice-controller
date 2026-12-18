@@ -1,14 +1,10 @@
 """Pure logic of the Home page (ui.home_logic)."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import gui_logic  # noqa: E402
-from gui_logic import DeviceEntry  # noqa: E402
-from ui import home_logic as logic  # noqa: E402
+import gui_logic
+from gui_logic import DeviceEntry
+from ui import home_logic as logic
 
 
 @pytest.mark.parametrize("seconds, text", [

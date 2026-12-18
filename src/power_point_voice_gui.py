@@ -17,7 +17,7 @@ sys.stderr = QueueWriter(log_queue)
 
 # The engine registers the alias target validator when it is imported, so
 # it is imported (by ui.app) before anything uses user_aliases.
-from ui import app as ui_app  # noqa: E402
+from ui import app as ui_app
 
 
 def main():

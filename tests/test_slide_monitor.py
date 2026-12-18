@@ -1,11 +1,7 @@
-import sys
 import threading
 import time
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-from slide_monitor import SlideMonitor  # noqa: E402
+from slide_monitor import SlideMonitor
 
 STATE = {"slide": 3, "total": 10, "title": "Intro", "next_title": "Plan",
          "notes": "", "black": False, "white": False}

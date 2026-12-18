@@ -1,27 +1,25 @@
 
-import sys
 import contextlib
 import functools
 import json
 import queue
-import re
+import sys
+import threading
 import time
 from array import array
-import threading
 from difflib import SequenceMatcher
 from pathlib import Path
 
-import sounddevice as sd
 import pyautogui
+import sounddevice as sd
 from pynput import keyboard
-from vosk import Model, KaldiRecognizer
+from vosk import KaldiRecognizer, Model
 
 import actions
 import languages
 import model_manager
 import powerpoint
 import user_aliases
-
 
 # ============================================================
 # CONFIGURATION
@@ -514,10 +512,6 @@ def _act(name, arg=None):
     return (actions.action(name, arg),)
 
 
-CMD_BLACK = languages.BLACK
-CMD_WHITE = languages.WHITE
-CMD_RESUME = languages.RESUME
-
 # The tables below follow the active speech language (languages.py) and are
 # re-bound by set_language(). They start in English.
 LANGUAGE = languages.current()
@@ -775,7 +769,7 @@ def _match_phrase(heard, wanted):
             window = heard[start:start + size]
 
             if all(
-                word_matches(h, e) for h, e in zip(window, expected)
+                word_matches(h, e) for h, e in zip(window, expected, strict=True)
             ):
                 return command, steps
 
@@ -1010,10 +1004,7 @@ def _run_com_action(name, arg):
     """Run an action through PowerPoint COM. Returns True on success."""
     function = getattr(powerpoint, _COM_FUNCTIONS[name])
 
-    if name in actions.ACTIONS_WITH_ARG:
-        done = bool(function(arg))
-    else:
-        done = bool(function())
+    done = bool(function(arg) if name in actions.ACTIONS_WITH_ARG else function())
 
     if done:
         if name == actions.BLACK:

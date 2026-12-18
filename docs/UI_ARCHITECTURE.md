@@ -136,8 +136,7 @@ Activity is shown, so the Activity page does not need to.
 `heard`, `early` (fired on a partial result), `command` (matched command
 name or None), `status` (`pending`, `matched`, `unrecognised`, `ignored`),
 `routes` (list of "next via COM: ok" strings), `note` ("Voice paused" /
-"No action"), `paused`, `understood` (status == matched),
-`result_text()` ("Next slide", "Not understood", "No action", "...").
+"No action"), `paused`, `understood` (status == matched).
 A record is `pending` until its outcome is known (at most 3 s).
 
 ### Methods

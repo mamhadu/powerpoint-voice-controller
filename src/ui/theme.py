@@ -33,13 +33,6 @@ from tkinter import ttk
 import theme as win_theme
 from ui import tokens
 
-# Label styles that get a "Card." twin with the card background.
-LABEL_STYLES = (
-    "TLabel", "Secondary.TLabel", "Muted.TLabel", "Caption.TLabel",
-    "BodyStrong.TLabel", "BodyLarge.TLabel", "Subtitle.TLabel",
-    "Title.TLabel", "Display.TLabel", "Accent.TLabel", "Success.TLabel",
-    "Ok.TLabel", "Warning.TLabel", "Error.TLabel", "Icon.TLabel",
-)
 CARD_WIDGET_STYLES = (
     "TButton", "Accent.TButton", "Big.Accent.TButton", "Big.TButton",
     "Toolbutton", "Icon.Toolbutton", "Switch.TCheckbutton", "TCheckbutton",
@@ -97,7 +90,7 @@ def scale(widget=None):
 
 def px(widget, value):
     """Effective pixels (tokens.SPACE, sizes) to device pixels."""
-    return int(round(value * scale(widget)))
+    return round(value * scale(widget))
 
 
 # ------------------------------------------------------------
@@ -407,6 +400,7 @@ def apply_window_effects(window, dark):
         return False
     try:
         import ctypes
+
         import pywinstyles
 
         pywinstyles.apply_style(hwnd, "mica")
