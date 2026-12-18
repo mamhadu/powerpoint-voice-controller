@@ -1,12 +1,8 @@
 import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import gui_logic as g  # noqa: E402
-
+import gui_logic as g
 
 # ---------------- meter ----------------
 
@@ -141,17 +137,6 @@ def test_misheard_remove_and_clear():
 
 # ---------------- tray / status ----------------
 
-@pytest.mark.parametrize("running,state,color", [
-    (False, g.STATE_READY, g.COLOR_GREY),
-    (True, g.STATE_NONE, g.COLOR_GREY),
-    (True, g.STATE_NOT_READY, g.COLOR_RED),
-    (True, g.STATE_READY, g.COLOR_GREEN),
-])
-def test_tray_status_color(running, state, color):
-    assert g.tray_status_color(running, state) == color
-    assert g.status_color(running, state) == color
-
-
 def test_tray_tooltip_states():
     t = g.tray_tooltip("App", "1.0.0", True, True, g.STATE_READY)
     assert t == "App v1.0.0 - Listening"
@@ -162,14 +147,6 @@ def test_tray_tooltip_states():
 
 
 # ---------------- flash / misc ----------------
-
-def test_flash_alpha_fades_out_in_about_a_second():
-    assert g.flash_alpha(0) == pytest.approx(0.92)
-    assert g.flash_alpha(0.5) == pytest.approx(0.92)
-    assert 0 < g.flash_alpha(0.8) < 0.92
-    assert g.flash_alpha(1.0) == 0.0
-    assert g.flash_alpha(5) == 0.0
-
 
 def test_base_dir_source_and_frozen(monkeypatch, tmp_path):
     assert (g.base_dir() / "assets" / "icon.png").exists()

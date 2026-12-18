@@ -1,11 +1,8 @@
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-import gui_logic  # noqa: E402
-from gui_logic import ActivityRecord  # noqa: E402
-from ui import activity_logic as al  # noqa: E402
+import gui_logic
+from gui_logic import ActivityRecord
+from ui import activity_logic as al
 
 
 def rec(id_, heard="next slide", status=gui_logic.ACTIVITY_PENDING,
@@ -69,7 +66,10 @@ def test_can_map_and_mapped_target():
 
 def test_filters():
     records = sample()
-    ids = lambda kind: [r.id for r in al.visible_records(records, kind)[0]]
+
+    def ids(kind):
+        return [r.id for r in al.visible_records(records, kind)[0]]
+
     assert ids(al.FILTER_ALL) == [5, 4, 3, 2, 1]
     assert ids(al.FILTER_UNRECOGNISED) == [2]
     assert ids(al.FILTER_COMMANDS) == [4, 1]

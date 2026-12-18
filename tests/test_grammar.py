@@ -1,12 +1,8 @@
 import json
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import grammar  # noqa: E402
-import power_point_voice_controller as engine  # noqa: E402
-import vocabulary  # noqa: E402
+import grammar
+import power_point_voice_controller as engine
+import vocabulary
 
 
 def _words(entries):

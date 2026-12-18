@@ -1,13 +1,9 @@
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import actions  # noqa: E402
-import command_editor as ce  # noqa: E402
-import command_map  # noqa: E402
+import actions
+import command_editor as ce
+import command_map
 
 
 @pytest.fixture(autouse=True)
@@ -105,17 +101,6 @@ def test_remove_step_selects_a_neighbour():
 
 def test_freeze_step_turns_lists_into_tuples():
     assert ce.freeze_step(["hotkey", ["ctrl", "s"]]) == ("hotkey", ("ctrl", "s"))
-
-
-def test_command_row_text():
-    row = ce.command_row({
-        "phrase": "save file", "name": "Save",
-        "steps": [["hotkey", ["ctrl", "s"]], ["action", "next", None]],
-    })
-    assert row == '"save file"  (Save)  ->  Press Ctrl+S; Next slide'
-    plain = ce.command_row({"phrase": "go", "name": "go",
-                            "steps": [["press", "right"]]})
-    assert plain == '"go"  ->  Press Right'
 
 
 # ---------------- saving ----------------

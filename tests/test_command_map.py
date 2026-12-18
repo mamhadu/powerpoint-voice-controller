@@ -1,13 +1,10 @@
 import json
 import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import command_map  # noqa: E402
-import vocabulary  # noqa: E402
+import command_map
+import vocabulary
 
 
 @pytest.fixture(autouse=True)
@@ -204,13 +201,6 @@ def test_parse_keys_steps_are_valid():
 
     for text in ("right", "ctrl+s", "type:x"):
         assert actions.is_valid_step(command_map.parse_keys(text))
-
-
-def test_format_keys_roundtrip():
-    for text in ("right", "ctrl+shift+s", "type:hello"):
-        assert command_map.format_keys(command_map.parse_keys(text)) == text
-    with pytest.raises(ValueError):
-        command_map.format_keys(("action", "next", None))
 
 
 def test_describe_step():

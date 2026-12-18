@@ -9,12 +9,15 @@ App emits from its poll loop.
     bus.emit("state", "listening")              # callbacks in subscribe order
     bus.unsubscribe(token)                      # or bus.unsubscribe("state", callback)
 """
+import app_log
+
+log = app_log.get(__name__)
 
 
 class Subscription:
     """Handle returned by subscribe(); call .cancel() to unsubscribe."""
 
-    __slots__ = ("bus", "event", "callback", "active")
+    __slots__ = ("active", "bus", "callback", "event")
 
     def __init__(self, bus, event, callback):
         self.bus = bus
@@ -80,6 +83,7 @@ class EventBus:
             try:
                 sub.callback(payload)
             except Exception as exc:  # a faulty page must not break others
+                log.warning("EventBus.emit failed", exc_info=True)
                 if self._on_error is not None:
                     self._on_error(event, exc)
                 else:

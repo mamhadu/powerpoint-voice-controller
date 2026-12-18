@@ -28,9 +28,7 @@ import errno
 import hashlib
 import os
 import shutil
-import socket
 import sys
-import tempfile
 import urllib.error
 import urllib.request
 import uuid
@@ -70,7 +68,7 @@ class ModelDownloadError(Exception):
     """Downloading or installing the model failed. ``str(exc)`` is user-friendly."""
 
 
-class ModelDownloadCancelled(ModelDownloadError):
+class ModelDownloadCancelled(ModelDownloadError):  # noqa: N818 (a cancel)
     """The download was cancelled through ``cancel_event``."""
 
 
@@ -264,7 +262,8 @@ def _fetch(url, dest, progress, cancel_event, timeout, model=None):
     digest = hashlib.sha256()
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            length = response.headers.get("Content-Length") if response.headers else None
+            headers = response.headers
+            length = headers.get("Content-Length") if headers else None
             try:
                 total = int(length) if length else spec.size
             except ValueError:
@@ -291,7 +290,7 @@ def _fetch(url, dest, progress, cancel_event, timeout, model=None):
             f"The model server returned an error (HTTP {exc.code}). "
             "Try again later."
         ) from exc
-    except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as exc:
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
         raise ModelDownloadError(
             "Could not download the speech model. Check your internet "
             "connection and try again, or install the model manually "

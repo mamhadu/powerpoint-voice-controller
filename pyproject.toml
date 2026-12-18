@@ -1,0 +1,54 @@
+# Tool configuration only: the app is built with PyInstaller (scripts/build.ps1)
+# and run from source with `python src\power_point_voice_gui.py`, so there is no
+# installable package here.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# The modules in src/ (and the release scripts) import each other by name.
+pythonpath = ["src", "scripts"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+src = ["src", "tests", "scripts"]
+extend-exclude = ["build", "dist", "models"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes: unused imports and names, undefined names
+    "I",        # import order
+    "B",        # bugbear: likely bugs
+    "UP",       # pyupgrade: modern syntax for the target version
+    "C4",       # comprehensions
+    "SIM",      # simplifications
+    "N",        # naming
+    "RUF",      # ruff's own checks (incl. unused noqa comments)
+    "BLE",      # a broad `except Exception` must log the error (exc_info)
+]
+ignore = [
+    "SIM105",   # contextlib.suppress instead of try/except/pass: style only
+    "C408",     # dict(key=...) is the readable form for ttk style options
+    "N802",     # COM/Win32 method names (GotoSlide, ...) in fakes and wrappers
+    "RUF001",   # curly quotes and accented letters are intended in UI text
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The entry point redirects stdout before importing the app.
+"src/power_point_voice_gui.py" = ["E402"]
+# Test data and asserts read better on one line.
+"tests/*" = ["E501"]
+
+[tool.ruff.lint.isort]
+# src/ modules are imported by bare name.
+known-first-party = [
+    "actions", "app_paths", "app_reset", "command_dialog", "command_editor",
+    "command_map", "feedback", "grammar", "gui_logic", "languages",
+    "log_capture", "model_dialog", "model_manager", "overlay",
+    "power_point_voice_controller", "power_point_voice_gui", "powerpoint",
+    "profile_io", "settings",
+    "slide_monitor", "theme", "tray", "ui", "updater", "user_aliases",
+    "vocabulary", "_version",
+]

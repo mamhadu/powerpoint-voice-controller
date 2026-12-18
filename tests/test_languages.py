@@ -1,19 +1,15 @@
 """Speech languages: Portugal Portuguese commands, numbers, grammar, model."""
 import json
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import grammar  # noqa: E402
-import languages  # noqa: E402
-import model_manager as mm  # noqa: E402
-import power_point_voice_controller as engine  # noqa: E402
-import settings as settings_store  # noqa: E402
-import user_aliases  # noqa: E402
-from ui import commands_logic, settings_logic  # noqa: E402
+import grammar
+import languages
+import model_manager as mm
+import power_point_voice_controller as engine
+import settings as settings_store
+import user_aliases
+from ui import commands_logic, settings_logic
 
 
 @pytest.fixture(autouse=True)
@@ -49,9 +45,9 @@ def test_every_command_name_has_an_action_in_each_language():
 
 
 def test_set_language_rebinds_engine_tables(pt):
-    assert engine.LANGUAGE.code == "pt-PT"
+    assert engine.current_language().code == "pt-PT"
     assert engine.command_choices()[0] == "próximo diapositivo"
-    assert "slide" in engine.GOTO_SLIDE_WORDS
+    assert "slide" in engine.current_language().slide_words
     engine.set_language("en-US")
     assert engine.command_choices()[0] == "next slide"
     assert name("next slide") == "Next slide"
@@ -309,3 +305,49 @@ def test_settings_language_labels():
     assert settings_logic.language_key("Português (Portugal)") == "pt-PT"
     assert settings_logic.language_label("pt-PT") == "Português (Portugal)"
     assert settings_logic.language_key("nonsense") == "en-US"
+
+
+def test_language_switch_during_matching_never_mixes_tables():
+    # Switch languages over and over on one thread while another matches:
+    # every match sees one language's tables, so it never fails or mixes.
+    import threading
+    import time
+
+    stop = threading.Event()
+
+    def switcher():
+        while not stop.is_set():
+            engine.set_language("pt-PT")
+            engine.set_language("en-US")
+            time.sleep(0.0005)       # let the matching thread run too
+
+    def matcher():
+        for _ in range(200):
+            for phrase in ("próximo slide", "next slide"):
+                match = engine.match_command(phrase)
+                assert match is None or match[0] == "Next slide"
+
+    thread = threading.Thread(target=switcher, daemon=True)
+    thread.start()
+    try:
+        matcher()
+    finally:
+        stop.set()
+        thread.join()
+        engine.set_language("en-US")
+
+
+def test_a_match_keeps_the_tables_it_started_with(monkeypatch):
+    # The language changes while a match is running (here: inside the
+    # user-alias lookup); the match finishes with the tables it began with.
+    engine.set_language("en-US")
+
+    def lookup(_text):
+        engine.set_language("pt-PT")
+        return None
+
+    monkeypatch.setattr(engine.user_aliases, "lookup", lookup)
+    try:
+        assert engine.match_command("next slide")[0] == "Next slide"
+    finally:
+        engine.set_language("en-US")

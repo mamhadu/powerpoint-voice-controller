@@ -158,13 +158,9 @@ def state_color(state, name="light"):
 
 # 8-pt grid in effective pixels (multiply by the DPI scale, see ui.theme.px).
 SPACE = {"xxs": 4, "xs": 8, "s": 12, "m": 16, "l": 24, "xl": 32}
-SPACING = (4, 8, 12, 16, 24, 32)
-
 RADIUS = {"control": 4, "card": 8, "overlay": 8, "pill": 999}
 
 SIDEBAR_WIDTH = 220
-CONTENT_MAX_WIDTH = 880
-
 # ------------------------------------------------------------
 # Typography
 # ------------------------------------------------------------
@@ -230,7 +226,7 @@ def font_spec(role, families, scale=1.0):
     """
     face, size, weight = TYPE_RAMP.get(role, TYPE_RAMP["body"])
     families = set(families or ())
-    pixels = -max(1, int(round(size * scale)))
+    pixels = -max(1, round(size * scale))
     for candidate, tk_weight in _FACES[(face, weight)]:
         found = _match_family(candidate, families)
         if found:
@@ -266,5 +262,5 @@ def mix(first, second, amount):
     out = []
     for i in (0, 2, 4):
         x, y = int(a[i:i + 2], 16), int(b[i:i + 2], 16)
-        out.append(int(round(x + (y - x) * amount)))
+        out.append(round(x + (y - x) * amount))
     return "#{:02X}{:02X}{:02X}".format(*out)

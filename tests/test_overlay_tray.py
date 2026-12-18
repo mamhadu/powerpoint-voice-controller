@@ -1,12 +1,8 @@
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import gui_logic  # noqa: E402
-import overlay  # noqa: E402
+import overlay
+from ui import tokens
 
 
 def test_overlay_style_never_activates_and_is_click_through():
@@ -32,8 +28,8 @@ def test_tray_image_has_status_dot():
     import tray
 
     base = tray.load_base_icon()
-    grey = tray.make_tray_image(base, gui_logic.COLOR_GREY)
-    green = tray.make_tray_image(base, gui_logic.COLOR_GREEN)
+    grey = tray.make_tray_image(base, tokens.STATUS_SOLID["idle"].lower())
+    green = tray.make_tray_image(base, tokens.STATUS_SOLID["listening"].lower())
     assert grey.size == (64, 64) and green.size == (64, 64)
     # the dot sits in the bottom-right corner
     assert grey.getpixel((52, 52))[:3] == (0x9a, 0x9a, 0x9a)

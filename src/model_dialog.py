@@ -9,16 +9,20 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
+import app_log
 import gui_logic
 import languages
 import model_manager
 import theme
+from ui import theme as ui_theme
+
+log = app_log.get(__name__)
 
 INTRO, DOWNLOADING, CANCELLING, ERROR = "intro", "downloading", "cancelling", "error"
 
 
 class ModelDownloadDialog:
-    def __init__(self, parent, post, colors, on_installed, on_closed,
+    def __init__(self, parent, post, on_installed, on_closed,
                  dark=False):
         """on_installed(path) runs after a successful install (dialog closed);
         on_closed() runs when the user closes it without a model."""
@@ -39,7 +43,8 @@ class ModelDownloadDialog:
         self.top = top
         top.title("Speech model required")
         top.resizable(False, False)
-        top.configure(background=colors["bg"], padx=18, pady=16)
+        top.configure(background=ui_theme.palette()["base"],
+                      padx=ui_theme.px(parent, 18), pady=ui_theme.px(parent, 16))
         try:
             if parent.winfo_viewable():
                 top.transient(parent)
@@ -231,6 +236,7 @@ class ModelDownloadDialog:
         except model_manager.ModelDownloadError as exc:
             self.post(self._on_failed, attempt, str(exc))
         except Exception as exc:  # never leave the dialog hanging
+            log.debug("ModelDownloadDialog._work failed", exc_info=True)
             self.post(self._on_failed, attempt,
                       f"The download failed unexpectedly: {exc}")
         else:

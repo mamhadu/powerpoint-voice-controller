@@ -15,7 +15,8 @@ import stat
 import sys
 from pathlib import Path
 
-from app_paths import APP_DIR_NAME, app_data_dir
+import app_log
+from app_paths import app_data_dir, is_app_data_folder
 
 
 class ResetError(Exception):
@@ -28,7 +29,10 @@ def data_dir():
 
 
 def _is_safe_target(path):
-    """Only ever delete the app's own folder (or a PPVC_DATA_DIR override)."""
+    """Only ever delete the app's own data folder: never a drive root or the
+    home folder, and only a folder that carries the app's marker file or
+    holds nothing but the app's files. An unrelated folder named by a stray
+    PPVC_DATA_DIR override is refused."""
     path = Path(path)
     try:
         resolved = path.resolve()
@@ -36,7 +40,7 @@ def _is_safe_target(path):
         return False
     if resolved == Path(resolved.anchor) or resolved == Path.home().resolve():
         return False
-    return path.name == APP_DIR_NAME or bool(os.environ.get("PPVC_DATA_DIR"))
+    return is_app_data_folder(path)
 
 
 def _make_writable_and_retry(function, path, _excinfo):
@@ -57,6 +61,7 @@ def reset_all():
     target = data_dir()
     if not _is_safe_target(target):
         raise ResetError(f"Refusing to delete {target}: not the app's data folder.")
+    app_log.close()        # the open log file would block the deletion
     if sys.version_info >= (3, 12):
         shutil.rmtree(target, onexc=_make_writable_and_retry)
     else:

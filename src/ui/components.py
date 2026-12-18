@@ -30,12 +30,14 @@ import time
 import tkinter as tk
 import weakref
 from tkinter import ttk
+from typing import ClassVar
 
+import app_log
 import gui_logic
-from ui import icons
-from ui import layout
+from ui import icons, layout, tokens
 from ui import theme as ui_theme
-from ui import tokens
+
+log = app_log.get(__name__)
 
 _themed = weakref.WeakSet()
 
@@ -47,6 +49,7 @@ def refresh_theme():
             if widget.winfo_exists():
                 widget.on_theme_changed()
         except Exception as exc:
+            log.warning("refresh_theme failed", exc_info=True)
             print(f"[ERROR] Theme refresh of {widget!r} failed: {exc}")
 
 
@@ -133,6 +136,7 @@ class Page(ttk.Frame, Themed):
             try:
                 timer[1]()
             except Exception as exc:
+                log.warning("Page._schedule.tick failed", exc_info=True)
                 print(f"[ERROR] {type(self).__name__} timer: {exc}")
             if self.visible:
                 self._schedule(timer)
@@ -593,7 +597,7 @@ class StatusRing(tk.Canvas, Themed):
     FRAME_MS = 50
     PERIOD = 1.6     # seconds per pulse
 
-    ICONS = {
+    ICONS: ClassVar[dict[str, str]] = {
         "listening": "mic", "paused": "pause", "no_device": "mic_off",
         "not_ready": "warning", "stopped": "mic", "starting": "mic",
         "model_missing": "download",
@@ -627,7 +631,7 @@ class StatusRing(tk.Canvas, Themed):
 
     def set_state(self, state):
         self.state_name = state
-        c, color = self._colors()
+        _c, color = self._colors()
         bg = surface_color(self.surface)
         self.itemconfigure(self._disc, fill=color)
         name = self.ICONS.get(state, "mic")
@@ -655,7 +659,7 @@ class StatusRing(tk.Canvas, Themed):
     def _draw_halo(self, phase):
         s = self.size
         inner = s * 0.18
-        c, color = self._colors()
+        _c, color = self._colors()
         bg = surface_color(self.surface)
         # Ring grows from the disc to the edge and fades out.
         grow = 0.5 - 0.5 * math.cos(phase * 2 * math.pi)

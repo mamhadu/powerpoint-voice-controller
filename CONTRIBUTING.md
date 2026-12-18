@@ -6,6 +6,7 @@
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
+ruff check src tests scripts    # lint (rules in pyproject.toml)
 pytest
 .\scripts\download_model.ps1   # only to run the app from source
 ```
@@ -50,3 +51,12 @@ The version is `MAJOR.MINOR.PATCH`. The first release is `0.0.1`; after that:
 | `#major` | major bump: `0.1.0` -> `1.0.0` |
 
 Use pull requests where possible; the CI workflow runs the tests on each one.
+
+## Errors and logging
+
+Use `log = app_log.get(__name__)` in a module. A broad `except Exception`
+must log what it caught with the traceback (`log.debug(..., exc_info=True)`
+for harmless cases, `log.warning`/`log.exception` when something did not
+work); ruff's `BLE` rule enforces this. Catch specific exceptions where the
+failure is expected (for example `tk.TclError` or `sd.PortAudioError`). The
+app writes the log to `%APPDATA%\PowerPointVoiceController\logs\app.log`.

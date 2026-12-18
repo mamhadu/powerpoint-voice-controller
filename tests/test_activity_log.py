@@ -1,12 +1,8 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import gui_logic as g  # noqa: E402
-import settings  # noqa: E402
+import gui_logic as g
+import settings
+from engine_events import CommandRan, Heard, Routed, Unmatched
 
 
 class Clock:
@@ -22,31 +18,35 @@ def log():
     return g.ActivityLog(clock=Clock())
 
 
-def test_recognised_then_command_is_one_matched_record(log):
-    created = log.feed_line("[RECOGNIZED] next slide please")
+def test_heard_then_command_is_one_matched_record(log):
+    created = log.feed(Heard("next slide please"))
     assert len(created) == 1 and created[0].status == g.ACTIVITY_PENDING
-    log.feed_line("[CONTROL] next via COM: ok")
-    changed = log.feed_line("[COMMAND] Next slide")
+    log.feed(Routed("next", "COM", True))
+    changed = log.feed(CommandRan("Next slide"))
     record = changed[0]
     assert record is created[0]
     assert record.heard == "next slide please"
-    assert record.command == "Next slide"
-    assert record.status == g.ACTIVITY_MATCHED and record.understood
+    assert record.command == "Next slide" and record.understood
+    assert record.status == g.ACTIVITY_MATCHED
     assert record.routes == ["next via COM: ok"]
-    assert record.result_text() == "Next slide"
     assert len(log) == 1
 
 
+def test_route_text_includes_the_reason(log):
+    log.feed(Heard("next slide"))
+    record = log.feed(Routed("next", "keys", False, "PowerPoint is not in front"))[0]
+    assert record.routes == ["next via keys: not done (PowerPoint is not in front)"]
+
+
 def test_early_flag(log):
-    record = log.feed_line("[RECOGNIZED] next slide (early)")[0]
+    record = log.feed(Heard("next slide", early=True))[0]
     assert record.early and record.heard == "next slide"
 
 
 def test_unmatched_marks_the_record_and_counts_unread(log):
-    log.feed_line("[RECOGNIZED] banana phone")
-    record = log.mark_unmatched("Banana  phone")
+    log.feed(Heard("banana phone"))
+    record = log.feed(Unmatched("banana  phone"))[0]
     assert record.status == g.ACTIVITY_UNRECOGNISED
-    assert record.result_text() == "Not understood"
     assert len(log) == 1
     assert log.unread_unrecognised == 1
     assert log.unrecognised() == [record]
@@ -54,61 +54,59 @@ def test_unmatched_marks_the_record_and_counts_unread(log):
     assert log.unread_unrecognised == 0
 
 
-def test_unmatched_after_the_next_utterance_still_finds_its_record(log):
-    # The hook and the log lines travel through different queues.
-    log.feed_line("[RECOGNIZED] banana phone")
-    log.feed_line("[RECOGNIZED] next slide")
+def test_unmatched_after_its_record_expired_still_finds_it(log):
+    log.feed(Heard("banana phone"))
+    log.expire(now=log.clock() + 10)
     first = log.records()[0]
     assert first.status == g.ACTIVITY_IGNORED
     assert log.mark_unmatched("banana phone") is first
     assert first.status == g.ACTIVITY_UNRECOGNISED
 
 
-def test_unmatched_without_log_line_creates_a_record(log):
+def test_unmatched_without_heard_creates_a_record(log):
     record = log.mark_unmatched("hello there")
     assert record.heard == "hello there"
     assert record.status == g.ACTIVITY_UNRECOGNISED
 
 
+def test_next_utterance_closes_the_previous_one(log):
+    first = log.feed(Heard("save it"))[0]
+    changed = log.feed(Heard("next slide"))
+    assert changed[0] is first and first.note == "No action"
+    assert changed[1].heard == "next slide"
+
+
 def test_pending_records_expire_as_no_action(log):
     clock = log.clock
-    record = log.feed_line("[RECOGNIZED] next slide")[0]
+    record = log.feed(Heard("next slide"))[0]
     assert log.expire() == []
     clock.now += g.ActivityLog.PENDING_TIMEOUT
     assert log.expire() == [record]
-    assert record.status == g.ACTIVITY_IGNORED
-    assert record.result_text() == "No action"
+    assert record.status == g.ACTIVITY_IGNORED and record.note == "No action"
 
 
 def test_paused_records_say_so(log):
-    record = log.feed_line("[RECOGNIZED] next slide", voice_enabled=False)[0]
+    record = log.feed(Heard("next slide"), voice_enabled=False)[0]
     log.expire(now=log.clock() + 10)
-    assert record.paused and record.result_text() == "Voice paused"
+    assert record.paused and record.note == "Voice paused"
 
 
-def test_command_noise_lines_are_ignored(log):
-    log.feed_line("[RECOGNIZED] save it")
-    assert log.feed_line("[COMMAND] Ignoring invalid step: ('x',)") == []
-    assert log.feed_line("[COMMAND] Step ('press', 'x') failed: boom") == []
-    assert log.records()[0].status == g.ACTIVITY_PENDING
-
-
-def test_other_lines_and_blank_recognitions(log):
-    assert log.feed_line("[INFO] Loading speech recognition model...") == []
-    assert log.feed_line("[RECOGNIZED]   ") == []
-    assert log.feed_line("[CONTROL] next via keys: ok") == []
+def test_blank_heard_and_route_without_record(log):
+    assert log.feed(Heard("   ")) == []
+    assert log.feed(Routed("next", "keys", True)) == []
+    assert log.feed(object()) == []
     assert len(log) == 0
 
 
-def test_command_without_recognised_line(log):
-    record = log.feed_line("[COMMAND] Next slide")[0]
+def test_command_without_heard(log):
+    record = log.feed(CommandRan("Next slide"))[0]
     assert record.heard == "" and record.status == g.ACTIVITY_MATCHED
 
 
 def test_max_records_and_ids(log):
     small = g.ActivityLog(clock=Clock(), max_records=3)
     for i in range(5):
-        small.feed_line(f"[RECOGNIZED] phrase {i}")
+        small.feed(Heard(f"phrase {i}"))
     records = small.records()
     assert [r.heard for r in records] == ["phrase 2", "phrase 3", "phrase 4"]
     assert [r.id for r in records] == [3, 4, 5]
@@ -117,14 +115,14 @@ def test_max_records_and_ids(log):
 
 
 def test_clear(log):
-    log.feed_line("[RECOGNIZED] x")
-    log.mark_unmatched("x")
+    log.feed(Heard("x"))
+    log.feed(Unmatched("x"))
     log.clear()
     assert len(log) == 0 and log.unread_unrecognised == 0
 
 
 def test_stamp_format(log):
-    record = log.feed_line("[RECOGNIZED] x")[0]
+    record = log.feed(Heard("x"))[0]
     assert len(record.stamp) == 8 and record.stamp.count(":") == 2
 
 

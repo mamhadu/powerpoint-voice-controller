@@ -21,7 +21,10 @@ import time
 import tkinter as tk
 from tkinter import font as tkfont
 
+import app_log
 from ui import icons, tokens
+
+log = app_log.get(__name__)
 
 # ------------------------------------------------------------
 # Win32 constants
@@ -123,6 +126,7 @@ def toast_detail(state):
 
         state = gui_logic.normalize_slide_state(state)
     except Exception:
+        log.debug("toast_detail failed", exc_info=True)
         state = None
     if state is None or not 1 <= state["slide"] <= state["total"]:
         return ""
@@ -216,11 +220,6 @@ def restart_elapsed(elapsed_ms):
     return FADE_IN_MS * t
 
 
-def frame_count(duration_ms, frame_ms=FRAME_MS):
-    """Number of animation steps for DURATION_MS at FRAME_MS per step."""
-    return max(1, -(-int(duration_ms) // int(frame_ms)))
-
-
 def no_focus_ex_style(current):
     """Extended window style with the no-focus, click-through flags added."""
     return current | NO_FOCUS_STYLES
@@ -264,21 +263,6 @@ def _user32():
     return _win["user32"]
 
 
-def foreground_window():
-    """HWND of the foreground window (0 if unknown)."""
-    try:
-        return _user32().GetForegroundWindow() or 0
-    except Exception:
-        return 0
-
-
-def ex_style(hwnd):
-    try:
-        return _user32().GetWindowLongW(hwnd, GWL_EXSTYLE) & 0xFFFFFFFF
-    except Exception:
-        return 0
-
-
 def apply_no_focus_styles(hwnd):
     """Add the no-focus styles to a window (best effort, Windows only)."""
     if not hwnd:
@@ -297,6 +281,7 @@ def apply_no_focus_styles(hwnd):
         )
         return True
     except Exception:
+        log.debug("apply_no_focus_styles failed", exc_info=True)
         return False
 
 
@@ -313,19 +298,8 @@ def place_no_activate(hwnd, x, y, width, height):
         )
         return True
     except Exception:
+        log.debug("place_no_activate failed", exc_info=True)
         return False
-
-
-def show_topmost_no_activate(hwnd):
-    try:
-        import ctypes
-
-        _user32().SetWindowPos(
-            hwnd, ctypes.c_void_p(HWND_TOPMOST), 0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-        )
-    except Exception:
-        pass
 
 
 def work_area_for(hwnd=None):
@@ -358,6 +332,7 @@ def work_area_for(hwnd=None):
                                         ctypes.byref(rect), 0):
             return (rect.left, rect.top, rect.right, rect.bottom)
     except Exception:
+        log.debug("work_area_for failed", exc_info=True)
         pass
     return None
 
@@ -373,8 +348,8 @@ def set_rounded_corners(hwnd, border=None):
     if not hwnd:
         return False
     try:
-        import sys
         import ctypes
+        import sys
 
         if sys.getwindowsversion().build < 22000:
             return False
@@ -392,6 +367,7 @@ def set_rounded_corners(hwnd, border=None):
                 ctypes.byref(ref), ctypes.sizeof(ref))
         return True
     except Exception:
+        log.debug("set_rounded_corners failed", exc_info=True)
         return False
 
 
@@ -448,6 +424,7 @@ class FlashOverlay:
             wid = self.top.winfo_id()
             return _user32().GetParent(wid) or wid
         except Exception:
+            log.debug("FlashOverlay._real_hwnd failed", exc_info=True)
             return 0
 
     def _font(self, role):
@@ -456,6 +433,7 @@ class FlashOverlay:
 
             return ui_theme.font_tuple(role, self.root)
         except Exception:
+            log.debug("FlashOverlay._font failed", exc_info=True)
             return tokens.font_spec(role, ())
 
     def _px(self, value):
@@ -464,6 +442,7 @@ class FlashOverlay:
 
             return ui_theme.px(self.root, value)
         except Exception:
+            log.debug("FlashOverlay._px failed", exc_info=True)
             return int(value)
 
     @property
@@ -475,10 +454,9 @@ class FlashOverlay:
         return self._visible
 
     def set_colors(self, colors):
-        """COLORS: a token palette (ui.tokens.palette()); the old flat dict
-        with overlay_bg/overlay_fg keys is accepted too."""
-        background = colors.get("toast_bg") or colors["overlay_bg"]
-        foreground = colors.get("toast_fg") or colors["overlay_fg"]
+        """COLORS: a token palette (ui.tokens.palette())."""
+        background = colors["toast_bg"]
+        foreground = colors["toast_fg"]
         border = colors.get("toast_border") or tokens.mix(
             background, foreground, 0.2)
         self._colors = {
@@ -614,7 +592,7 @@ class FlashOverlay:
     def _frame_origin(self, travel):
         dx, dy = slide_offset(self.position, self._px(SLIDE_DISTANCE))
         x, y = self._origin
-        return int(round(x + dx * travel)), int(round(y + dy * travel))
+        return round(x + dx * travel), round(y + dy * travel)
 
     def _move(self, x, y):
         width, height = self._size
@@ -660,6 +638,7 @@ class FlashOverlay:
             self.hide()
             self.top.destroy()
         except Exception:
+            log.debug("FlashOverlay.destroy failed", exc_info=True)
             pass
 
 

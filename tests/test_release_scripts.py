@@ -1,10 +1,7 @@
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-
-import next_version as nv  # noqa: E402
-import release_notes as rn  # noqa: E402
+import next_version as nv
+import release_notes as rn
 
 
 def test_parse_and_format():
@@ -117,7 +114,6 @@ def test_model_is_not_bundled_or_fetched_by_the_release():
 
 
 def test_download_script_verifies_the_same_checksum():
-    sys.path.insert(0, str(ROOT / "src"))
     import model_manager
 
     script = (ROOT / "scripts" / "download_model.ps1").read_text(encoding="utf-8")

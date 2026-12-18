@@ -1,11 +1,8 @@
-import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+from ui import home_logic, layout
 
-from ui import home_logic  # noqa: E402
-from ui import layout  # noqa: E402
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class FakeLabel:

@@ -15,9 +15,12 @@ import os
 import queue
 import threading
 
+import app_log
+
+log = app_log.get(__name__)
+
 # PpSlideShowState
 PP_SLIDESHOW_RUNNING = 1
-PP_SLIDESHOW_PAUSED = 2
 PP_SLIDESHOW_BLACK = 3
 PP_SLIDESHOW_WHITE = 4
 PP_SLIDESHOW_DONE = 5
@@ -61,6 +64,7 @@ def _default_app_getter():
         if not win32gui.FindWindow(POWERPOINT_WINDOW_CLASS, None):
             return None
     except Exception:
+        log.debug("_default_app_getter failed", exc_info=True)
         pass
 
     try:
@@ -68,6 +72,7 @@ def _default_app_getter():
 
         return win32com.client.GetActiveObject("PowerPoint.Application")
     except Exception:
+        log.debug("_default_app_getter failed", exc_info=True)
         return None
 
 
@@ -78,6 +83,7 @@ def _co_initialize():
         pythoncom.CoInitialize()
         return pythoncom
     except Exception:
+        log.debug("_co_initialize failed", exc_info=True)
         return None
 
 
@@ -90,6 +96,7 @@ def _slide_title(slide):
             if text:
                 return text
     except Exception:
+        log.debug("_slide_title failed", exc_info=True)
         pass
 
     for i in range(1, shapes.Count + 1):
@@ -100,6 +107,7 @@ def _slide_title(slide):
                 if text:
                     return text
         except Exception:
+            log.debug("_slide_title failed", exc_info=True)
             continue
     return ""
 
@@ -117,6 +125,7 @@ def _slide_notes(slide):
                     "\r", "\n"
                 ).replace("\x0b", "\n").strip()
     except Exception:
+        log.debug("_slide_notes failed", exc_info=True)
         pass
     return ""
 
@@ -128,6 +137,7 @@ def _presentation_titles(presentation):
         try:
             titles.append(_slide_title(slides(i)))
         except Exception:
+            log.debug("_presentation_titles failed", exc_info=True)
             titles.append("")
     return titles
 
@@ -138,6 +148,7 @@ def _show_window(app):
             return None
         return app.SlideShowWindows(1)
     except Exception:
+        log.debug("_show_window failed", exc_info=True)
         return None
 
 
@@ -159,6 +170,7 @@ def _current_presentation(app):
     try:
         return app.ActivePresentation
     except Exception:
+        log.debug("_current_presentation failed", exc_info=True)
         pass
     if app.Presentations.Count > 0:
         return app.Presentations(1)
@@ -169,6 +181,7 @@ def _current_index(view):
     try:
         return int(view.Slide.SlideIndex)
     except Exception:
+        log.debug("_current_index failed", exc_info=True)
         return int(view.CurrentShowPosition)
 
 
@@ -230,6 +243,7 @@ class PowerPointController:
                 try:
                     com.CoUninitialize()
                 except Exception:
+                    log.debug("PowerPointController._worker failed", exc_info=True)
                     pass
 
     @staticmethod
@@ -238,6 +252,7 @@ class PowerPointController:
             if not cancelled.is_set():
                 box.append(func())
         except Exception as error:
+            log.warning("PowerPointController._run_task failed", exc_info=True)
             print(f"[POWERPOINT] {error}")
         finally:
             done.set()
@@ -259,6 +274,7 @@ class PowerPointController:
             try:
                 result = work()
             except Exception:
+                log.debug("PowerPointController.call failed", exc_info=True)
                 result = None
             return default if result is None else result
 
@@ -443,6 +459,8 @@ class PowerPointController:
                 total = int(window.Presentation.Slides.Count)
                 current = int(view.Slide.SlideIndex)
             except Exception:
+                log.debug("PowerPointController.edit_navigate.run failed",
+                          exc_info=True)
                 return False
 
             if name == "goto":
@@ -477,6 +495,7 @@ class PowerPointController:
             try:
                 window.View.First()
             except Exception:
+                log.debug("PowerPointController.start.run failed", exc_info=True)
                 pass
             return True
         return bool(self.call(run, default=False))
@@ -524,6 +543,7 @@ def is_powerpoint_foreground():
 
         return os.path.basename(path).lower() == POWERPOINT_EXE
     except Exception:
+        log.debug("is_powerpoint_foreground failed", exc_info=True)
         return False
 
 

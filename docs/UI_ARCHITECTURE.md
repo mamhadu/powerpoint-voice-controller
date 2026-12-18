@@ -17,7 +17,7 @@ A page never imports the engine (`power_point_voice_controller`),
 src/
   power_point_voice_gui.py   entry point (stdout/stderr -> queue, ui.app.run)
   gui_logic.py               pure logic (app states, activity feed, meter, ...)
-  theme.py                   Windows theme detection, title bar, legacy colours
+  theme.py                   Windows theme detection, dark title bar
   overlay.py / tray.py       toast window / tray icon (colours from ui.tokens)
   ui/
     tokens.py                design tokens (pure)
@@ -29,6 +29,8 @@ src/
     live_resize.py           deferred painting while the window is resized
     shell.py                 window: sidebar + content area
     app.py                   App controller (non-visual)
+    services/                App areas with their own state: devices.py,
+                             activity.py, commands.py, profiles.py
     pages/
       __init__.py            page registry (PAGES, register_page)
       home.py  commands.py  activity.py  settings.py  onboarding.py
@@ -43,6 +45,12 @@ src/
   hooks) hand work to the Tk thread with `app.post(func, *args)` or
   `app.post_event(name, payload)`; `App._poll()` drains the queue every
   100 ms.
+- The engine reports to the window through one listener,
+  `engine.on_event`, with the typed events of `engine_events.py`
+  (`Heard`, `Routed`, `CommandRan`, `Unmatched`), in order. The App's
+  listener only queues them; `ActivityLog.feed(event)` builds the Activity
+  feed from them. The printed `[RECOGNIZED]`/`[COMMAND]` lines are for the
+  engine log only: nothing parses them.
 - COM calls to PowerPoint (`powerpoint.*`) can block for about 2 s:
   **never call them on the Tk thread.** The slide readout arrives through
   the `"slide"` event (read by `SlideMonitor` on its own thread).
@@ -117,16 +125,8 @@ Activity is shown, so the Activity page does not need to.
 | `app.voice_enabled` | bool | False while paused with F8 |
 | `app.is_running()` | bool | recognition worker alive |
 | `app.model_missing` | bool | speech model not installed |
-| `app.devices` | list of `gui_logic.DeviceEntry(label, device, connected)` | entry 0 is the Windows default (`device is None`); a remembered but unplugged mic is listed as `"<name> (not connected)"` with `connected=False` |
-| `app.device_index` | int | index of the selected entry |
-| `app.selected_entry` | DeviceEntry or None | |
 | `app.slide_state` | dict or None | normalized `powerpoint.state()`: `slide`, `total`, `title`, `next_title`, `notes`, `black`, `white`; None = no slideshow |
 | `app.last_command` | dict or None | `{"name": "Next slide", "time": epoch}` |
-| `app.last_heard` | str | last recognised text |
-| `app.activity` | list of `gui_logic.ActivityRecord` | oldest first, max 500 |
-| `app.activity_log` | `gui_logic.ActivityLog` | `get(id)`, `unrecognised()` |
-| `app.unrecognised_count` | int | unread "not understood" utterances (badge) |
-| `app.log_lines` | deque of `LogEntry(stamp, text, tag)` | raw engine log, max 5000; tag is `recognized`, `recognized_early`, `command`, `error` or `info` |
 | `app.update_info` | `updater.UpdateInfo` or None | newer release found |
 | `app.theme_name` | "light" / "dark" | resolved theme |
 | `app.builtin_commands` | tuple of (phrase, meaning) | built-in voice commands |
@@ -136,8 +136,7 @@ Activity is shown, so the Activity page does not need to.
 `heard`, `early` (fired on a partial result), `command` (matched command
 name or None), `status` (`pending`, `matched`, `unrecognised`, `ignored`),
 `routes` (list of "next via COM: ok" strings), `note` ("Voice paused" /
-"No action"), `paused`, `understood` (status == matched),
-`result_text()` ("Next slide", "Not understood", "No action", "...").
+"No action"), `paused`, `understood` (status == matched).
 A record is `pending` until its outcome is known (at most 3 s).
 
 ### Methods
@@ -147,25 +146,11 @@ A record is `pending` until its outcome is known (at most 3 s).
 | `start()` / `stop()` / `toggle_running()` | start/stop listening; `start()` opens the model download dialog when the model is missing and starts after the install |
 | `toggle_pause()` | pause/resume voice commands (same as F8) |
 | `audio_level()` | `(level 0..1 linear peak, ready)`; cheap, poll it from `self.every(66, ...)` and feed `LevelBar.set_level` |
-| `refresh_devices()` | re-scan microphones, emits `devices` |
-| `select_device(index)` | use `app.devices[index]`, save it, switch the running recogniser |
-| `is_bluetooth(entry)` | Bluetooth microphone? |
 | `set_setting(attr, value)` | set, save, apply side effects (sound, theme), emit `settings` |
 | `save_settings()` | write `app.settings` |
 | `reload_settings()` | re-read settings.json into the same object, emit `settings` (None) |
 | `apply_theme(force=False)` | apply the theme from settings (done by `set_setting("theme", ...)`) |
 | `show_model_dialog()` | download dialog for the speech model |
-| `mark_activity_seen()` / `clear_activity()` | reset the badge / clear the feed |
-| `clear_log()` / `save_log(path=None)` | raw engine log |
-| `aliases()` | `{heard phrase: command phrase}` |
-| `command_choices()` | command phrases an alias can target |
-| `add_alias(phrase, target)` | -> `(ok, message)`; emits `aliases` |
-| `remove_alias(heard)` | -> `(ok, message)`; emits `aliases` |
-| `custom_commands()` | list of `{"phrase", "name", "steps"}` |
-| `open_command_editor(entry=None, on_saved=None)` | add/edit dialog; emits `commands` after a save |
-| `remove_command(phrase, confirm=True)` | -> `(ok, message)`, `(False, "")` when cancelled; emits `commands` |
-| `export_profile(include_device=False)` | file dialog + export -> `(ok, message)`; emits `profile` |
-| `import_profile()` | file dialog + Merge/Replace dialog; result via `profile` (then `settings`, `aliases`, `commands`) |
 | `check_updates(manual=False)` | background check; emits `update_check` (+ `update_available`) |
 | `open_update_download()` / `dismiss_update()` | release page / hide the info bar |
 | `navigate(key)` | show a page |
@@ -173,6 +158,33 @@ A record is `pending` until its outcome is known (at most 3 s).
 | `subscribe(event, cb)` -> Subscription | `cb(payload)` on the Tk thread; `sub.cancel()` |
 | `emit(event, payload)` | Tk thread only |
 | `post(func, *args)` / `post_event(event, payload)` | from any thread |
+
+### Services (`ui/services/`)
+
+Areas with their own state live in service objects the App creates; pages
+call them there. Each takes the App for `emit`/`post`, settings and the
+Tk root. Speech models, storage and reset stay on the App: they stop the
+recogniser and close the window, which is the App's own lifecycle.
+
+| Attribute / method | Effect |
+|---|---|
+| `app.devices.entries` | list of `gui_logic.DeviceEntry(label, device, connected)`: entry 0 is the Windows default (`device is None`); a remembered but unplugged mic is listed as `"<name> (not connected)"` with `connected=False` |
+| `app.devices.index` / `.selected_entry` / `.selected_device` | the chosen entry (index, DeviceEntry or None, device dict or None) |
+| `app.devices.refresh(rescan=True)` | re-scan microphones, emits `devices` |
+| `app.devices.select(index)` | use `entries[index]`, save it, switch the running recogniser |
+| `app.devices.is_bluetooth(entry)` | Bluetooth microphone? |
+| `app.activity.records` | list of `gui_logic.ActivityRecord`, oldest first, max 500 (`app.activity.feed` is the `ActivityLog`: `get(id)`, `unrecognised()`) |
+| `app.activity.unrecognised_count` / `.last_heard` / `.misheard` | badge count, last recognised text, `MisheardLog` |
+| `app.activity.log_lines` | deque of `LogEntry(stamp, text, tag)`: raw engine log, max 5000; tag is `recognized`, `recognized_early`, `command`, `error` or `info` |
+| `app.activity.mark_seen()` / `.clear()` | reset the badge / clear the feed |
+| `app.activity.clear_log()` / `.save_log(path)` | raw engine log |
+| `app.commands.aliases()` / `.choices()` | `{heard phrase: command phrase}` / command phrases an alias can target |
+| `app.commands.add_alias(phrase, target)` / `.remove_alias(heard)` | -> `(ok, message)`; emits `aliases` |
+| `app.commands.custom()` | list of custom commands `{"phrase", "name", "steps"}` |
+| `app.commands.open_editor(entry=None, on_saved=None)` | add/edit dialog; emits `commands` after a save |
+| `app.commands.remove_command(phrase, confirm=True)` | -> `(ok, message)`, `(False, "")` when cancelled; emits `commands` |
+| `app.profiles.export(include_device=False)` | file dialog + export -> `(ok, message)`; emits `profile` |
+| `app.profiles.start_import()` | file dialog + Merge/Replace dialog; result via `profile` (then `settings`, `aliases`, `commands`) |
 
 ### Events
 
@@ -383,7 +395,7 @@ from ui.pages.home import HomePage
 theme.init_dpi_awareness()
 root = tk.Tk()
 app = ui_app.App(root)            # no services: no tray, no hotkey, no worker
-app.refresh_devices()             # fills app.devices (start_services does it too)
+app.devices.refresh()             # fills app.devices.entries (start_services does it too)
 theme.apply(root, "dark")
 page = HomePage(root, app); page.pack(fill="both", expand=True); page.show()
 app.emit("state", "listening")    # fake events
@@ -392,8 +404,9 @@ app.emit("slide", {"slide": 3, "total": 12, "title": "Intro", "next_title": "",
 root.mainloop()
 ```
 
-Feed engine log lines with `app.log_queue.put("[RECOGNIZED] next slide")`
-and call `app.start_services()` to run the full poll loop (it also starts
+Fake the engine with `app.on_engine_event(engine_events.Heard("next slide"))`
+(then `CommandRan("Next slide")`), put text for the engine log on
+`app.log_queue`, and call `app.start_services()` to run the full poll loop (it also starts
 the tray and the F8 listener). If Tk cannot find its library in a venv set
 `TCL_LIBRARY`/`TK_LIBRARY` to the base Python's `tcl\tcl8.6` / `tcl\tk8.6`.
 Screenshots: `PrintWindow` via pywin32 on `GetParent(root.winfo_id())`

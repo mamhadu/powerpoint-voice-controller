@@ -13,7 +13,7 @@ from ui import components, icons
 from ui import theme as ui_theme
 
 
-def _dialog_base(parent, title, colors, dark):
+def _dialog_base(parent, title, dark):
     top = tk.Toplevel(parent)
     top.title(title)
     pad = ui_theme.px(parent, 24)
@@ -40,14 +40,14 @@ def _center_on(top, parent):
         pass
 
 
-def _style_listbox(listbox, colors):
-    """Colours of the step list (design tokens; COLORS kept for callers)."""
+def _style_listbox(listbox):
+    """Colours of the step list (design tokens)."""
     ui_theme.style_classic(listbox, "field")
     listbox.config(highlightcolor=ui_theme.palette()["border"])
 
 
 class CommandEditorDialog:
-    def __init__(self, parent, colors, on_saved, entry=None, dark=False,
+    def __init__(self, parent, on_saved, entry=None, dark=False,
                  on_closed=None):
         """ENTRY: the command dict to edit (None = add a new command)."""
         self.parent = parent
@@ -59,7 +59,7 @@ class CommandEditorDialog:
         self.closed = False
 
         top = _dialog_base(
-            parent, "Edit command" if entry else "Add command", colors, dark
+            parent, "Edit command" if entry else "Add command", dark
         )
         self.top = top
         top.protocol("WM_DELETE_WINDOW", self.cancel)
@@ -121,7 +121,7 @@ class CommandEditorDialog:
         self.step_list.config(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.step_list.pack(side="left", fill="both", expand=True)
-        _style_listbox(self.step_list, colors)
+        _style_listbox(self.step_list)
 
         side = ttk.Frame(steps, style="CardBody.TFrame")
         side.grid(row=1, column=1, sticky="n", padx=(px(8), 0))
@@ -225,7 +225,7 @@ class CommandEditorDialog:
         ttk.Button(buttons, text="Cancel", command=self.cancel,
                    width=10).pack(side="left", padx=(px(8), 0))
 
-        theme.restyle_combobox_popdown(self.action_combo, colors)
+        ui_theme.restyle_combobox_popdown(self.action_combo)
         self.refresh_steps()
         self.update_arg_state()
         _center_on(top, parent)
@@ -350,11 +350,11 @@ class ImportModeDialog:
     "replace"; nothing is called when the user cancels.
     """
 
-    def __init__(self, parent, colors, text, on_choice, offer_device=False,
+    def __init__(self, parent, text, on_choice, offer_device=False,
                  dark=False):
         self.on_choice = on_choice
         self.closed = False
-        top = _dialog_base(parent, "Import profile", colors, dark)
+        top = _dialog_base(parent, "Import profile", dark)
         self.top = top
         top.resizable(False, False)
         top.protocol("WM_DELETE_WINDOW", self.cancel)

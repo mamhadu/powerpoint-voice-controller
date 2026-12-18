@@ -11,48 +11,17 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import engine_events as events
 from ui import tokens
 
 # ------------------------------------------------------------
-# Status colours (tray icon dot; theme independent, see ui/tokens.py)
+# Audio device states
 # ------------------------------------------------------------
-
-COLOR_GREY = tokens.STATUS_SOLID["idle"].lower()
-COLOR_RED = tokens.STATUS_SOLID["error"].lower()
-COLOR_GREEN = tokens.STATUS_SOLID["listening"].lower()
-COLOR_AMBER = tokens.STATUS_SOLID["paused"].lower()
 
 # Same string values as the engine's AUDIO_* constants.
 STATE_NONE = "none"
 STATE_NOT_READY = "not_ready"
 STATE_READY = "ready"
-
-
-def status_color(running, audio_state):
-    """Colour of the status light: grey = no device, red = not ready,
-    green = listening."""
-    if not running:
-        return COLOR_GREY
-    if audio_state == STATE_READY:
-        return COLOR_GREEN
-    if audio_state == STATE_NOT_READY:
-        return COLOR_RED
-    return COLOR_GREY
-
-
-def status_text(running, audio_state):
-    if not running:
-        return "No device available"
-    if audio_state == STATE_READY:
-        return "Device ready"
-    if audio_state == STATE_NOT_READY:
-        return "Device not ready"
-    return "No device available"
-
-
-def tray_status_color(running, audio_state):
-    """Colour of the dot overlaid on the tray icon (same as the light)."""
-    return status_color(running, audio_state)
 
 
 # ------------------------------------------------------------
@@ -298,17 +267,6 @@ class MisheardLog:
 # On-screen flash
 # ------------------------------------------------------------
 
-def flash_alpha(elapsed, hold=0.6, fade=0.4, max_alpha=0.92):
-    """Opacity of the flash `elapsed` seconds after it appeared; 0 when over."""
-    if elapsed < 0:
-        return max_alpha
-    if elapsed < hold:
-        return max_alpha
-    if elapsed >= hold + fade:
-        return 0.0
-    return max_alpha * (1.0 - (elapsed - hold) / fade)
-
-
 # ------------------------------------------------------------
 # Resources and update messages
 # ------------------------------------------------------------
@@ -409,16 +367,12 @@ def split_early(text):
 
 
 # ------------------------------------------------------------
-# Activity feed: one record per utterance, built from the engine's log
-# lines ([RECOGNIZED] / [CONTROL] / [COMMAND]) and its on_unmatched hook.
+# Activity feed: one record per utterance, built from the engine's events
+# (engine_events: Heard / Routed / CommandRan / Unmatched).
 # ------------------------------------------------------------
 
 LOG_RECOGNIZED = "[RECOGNIZED]"
 LOG_COMMAND = "[COMMAND]"
-LOG_CONTROL = "[CONTROL]"
-
-# [COMMAND] lines that report a failed step rather than a matched command.
-_COMMAND_NOISE = ("Ignoring invalid step", "Step ")
 
 ACTIVITY_PENDING = "pending"            # heard, outcome not known yet
 ACTIVITY_MATCHED = "matched"            # a command ran
@@ -463,17 +417,6 @@ class ActivityRecord:
     @property
     def understood(self):
         return self.status == ACTIVITY_MATCHED
-
-    def result_text(self):
-        """Short outcome for a feed row."""
-        if self.status == ACTIVITY_MATCHED:
-            return self.command or "Command"
-        if self.status == ACTIVITY_UNRECOGNISED:
-            return "Not understood"
-        if self.status == ACTIVITY_IGNORED:
-            return self.note or "No action"
-        return "..."
-
 
 class ActivityLog:
     """Utterance records, oldest first (used on the Tk thread only)."""
@@ -526,44 +469,43 @@ class ActivityLog:
         record.status = ACTIVITY_IGNORED
         record.note = "Voice paused" if record.paused else "No action"
 
-    def feed_line(self, line, voice_enabled=True):
-        """Process one engine log line. Returns the records that were
-        created or changed (possibly empty)."""
-        line = str(line or "")
+    def feed(self, event, voice_enabled=True):
+        """Process one engine event (engine_events). Returns the records
+        that were created or changed (possibly empty)."""
         changed = []
 
-        if line.startswith(LOG_RECOGNIZED):
-            heard, early = split_early(line[len(LOG_RECOGNIZED):])
+        if isinstance(event, events.Heard):
+            heard = str(event.text or "").strip()
             if not heard:
                 return changed
             previous = self._latest_pending()
             if previous is not None:
                 self._close(previous)
                 changed.append(previous)
-            changed.append(self._new(heard, early, paused=not voice_enabled))
-            return changed
+            changed.append(self._new(heard, event.early,
+                                     paused=not voice_enabled))
 
-        if line.startswith(LOG_CONTROL):
+        elif isinstance(event, events.Routed):
             record = self._latest_pending()
             if record is not None:
-                record.routes.append(line[len(LOG_CONTROL):].strip())
+                record.routes.append(event.describe())
                 changed.append(record)
-            return changed
 
-        if line.startswith(LOG_COMMAND):
-            name = line[len(LOG_COMMAND):].strip()
-            if not name or name.startswith(_COMMAND_NOISE):
-                return changed
+        elif isinstance(event, events.CommandRan):
             record = self._latest_pending() or self._new("")
-            record.command = name
+            record.command = event.name
             record.status = ACTIVITY_MATCHED
             changed.append(record)
+
+        elif isinstance(event, events.Unmatched):
+            changed.append(self.mark_unmatched(event.text))
+
         return changed
 
     def mark_unmatched(self, text):
         """The engine found no command for TEXT. Returns the record."""
-        # The hook arrives through another queue than the log line, so the
-        # record may already have been closed by the next utterance.
+        # Events arrive in order, so this is normally the pending record of
+        # the same phrase; otherwise (e.g. it already expired) a new one.
         record = None
         for candidate in reversed(self._records):
             if (candidate.status in (ACTIVITY_PENDING, ACTIVITY_IGNORED)
@@ -641,35 +583,6 @@ def slide_position(state):
     return f"{state['slide']}/{state['total']}"
 
 
-def slide_readout(state):
-    """One-line readout, e.g. "Slide 7/24 · next: Pricing"."""
-    state = normalize_slide_state(state)
-    position = slide_position(state)
-    if not position:
-        return "No slideshow running"
-
-    parts = [f"Slide {position}"]
-    if state["slide"] >= state["total"]:
-        parts.append("last slide")
-    elif state["next_title"]:
-        parts.append(f"next: {state['next_title']}")
-    else:
-        parts.append(f"next: slide {state['slide'] + 1}")
-    if state["black"]:
-        parts.append("black screen")
-    elif state["white"]:
-        parts.append("white screen")
-    return f" {DOT} ".join(parts)
-
-
-def slide_title_text(state):
-    """Title line under the readout ("" when unknown)."""
-    state = normalize_slide_state(state)
-    if state is None or not state["title"]:
-        return ""
-    return f"Current: {state['title']}"
-
-
 def notes_text(state):
     """Text for the speaker notes panel."""
     state = normalize_slide_state(state)
@@ -679,15 +592,6 @@ def notes_text(state):
         return "(This slide has no speaker notes.)"
     # PowerPoint separates paragraphs with a carriage return.
     return state["notes"].replace("\r\n", "\n").replace("\r", "\n")
-
-
-def flash_text(command_name, state):
-    """On-screen flash after a command, e.g. "Next slide · 8/24"."""
-    name = str(command_name or "").strip()
-    position = slide_position(state)
-    if not position:
-        return name
-    return f"{name} {DOT} {position}" if name else position
 
 
 # ------------------------------------------------------------
@@ -735,7 +639,7 @@ def approx_megabytes(size):
         mb = int(size) / MEGABYTE
     except (TypeError, ValueError):
         return 0
-    return int(round(mb / 10.0) * 10) if mb >= 10 else int(round(mb))
+    return round(mb / 10.0) * 10 if mb >= 10 else round(mb)
 
 
 def model_intro_text(model_name, size, host="alphacephei.com",

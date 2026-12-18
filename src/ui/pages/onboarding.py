@@ -13,10 +13,13 @@ The shell opens this page first while settings.onboarding_done is False
 import tkinter as tk
 from tkinter import ttk
 
+import app_log
 from ui import components as ui
 from ui import icons
 from ui import settings_logic as logic
 from ui import theme as ui_theme
+
+log = app_log.get(__name__)
 
 CARD_WIDTH = 480
 
@@ -219,6 +222,7 @@ class OnboardingPage(ui.Page):
         try:
             none_installed = not self.app.any_model_installed()
         except Exception:
+            log.debug("OnboardingPage._update_model failed", exc_info=True)
             none_installed = self.app.model_missing
         if none_installed:
             if not self.no_model_warning.winfo_ismapped():
@@ -266,7 +270,7 @@ class OnboardingPage(ui.Page):
         self.device_combo.pack(side="left", fill="x", expand=True)
         self.device_combo.bind("<<ComboboxSelected>>", self._device_selected)
         ui.IconButton(line, "refresh", surface="card",
-                      command=self.app.refresh_devices).pack(
+                      command=self.app.devices.refresh).pack(
             side="left", padx=(px(8), 0))
 
         self.level = ui.LevelBar(frame, height=8, surface="card")
@@ -289,18 +293,18 @@ class OnboardingPage(ui.Page):
         return frame
 
     def _update_devices(self):
-        devices = list(self.app.devices)
+        devices = list(self.app.devices.entries)
         self._device_labels = [entry.label for entry in devices]
         self.device_combo.configure(values=self._device_labels)
-        if 0 <= self.app.device_index < len(devices):
-            self.device_var.set(self._device_labels[self.app.device_index])
+        if 0 <= self.app.devices.index < len(devices):
+            self.device_var.set(self._device_labels[self.app.devices.index])
         elif not devices:
             self.device_var.set("No microphone found")
 
     def _device_selected(self, _event=None):
         label = self.device_var.get()
         if label in self._device_labels:
-            self.app.select_device(self._device_labels.index(label))
+            self.app.devices.select(self._device_labels.index(label))
 
     def _update_state(self):
         state = self.app.state
@@ -413,7 +417,7 @@ class OnboardingPage(ui.Page):
             text=f"{logic.step_caption(self.step)}  ·  "
                  f"{logic.ONBOARDING_STEPS[self.step]}")
         if self.step == 1:
-            self.app.refresh_devices()
+            self.app.devices.refresh()
         self._update_buttons()
 
     def _update_buttons(self):

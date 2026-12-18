@@ -10,9 +10,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import model_manager as mm  # noqa: E402
+import model_manager as mm
 
 NAME = mm.MODEL_NAME
 

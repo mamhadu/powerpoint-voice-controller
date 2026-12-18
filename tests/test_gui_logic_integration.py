@@ -1,13 +1,9 @@
 """Tests for the gui_logic helpers behind the model download, slide readout,
 custom commands and profile features."""
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import gui_logic as g  # noqa: E402
+import gui_logic as g
 
 STATE = {"slide": 7, "total": 24, "title": "Roadmap", "next_title": "Pricing",
          "notes": "Mention Q3.\rThen pause.", "black": False, "white": False}
@@ -44,33 +40,10 @@ def test_slide_position():
     assert g.slide_position(dict(STATE, slide=30)) == ""
 
 
-def test_slide_readout():
-    assert g.slide_readout(STATE) == "Slide 7/24 \u00b7 next: Pricing"
-    assert g.slide_readout(None) == "No slideshow running"
-    assert g.slide_readout(dict(STATE, next_title="")) == (
-        "Slide 7/24 \u00b7 next: slide 8")
-    assert g.slide_readout(dict(STATE, slide=24)) == (
-        "Slide 24/24 \u00b7 last slide")
-    assert g.slide_readout(dict(STATE, black=True)).endswith("black screen")
-    assert g.slide_readout(dict(STATE, white=True)).endswith("white screen")
-
-
-def test_slide_title_text():
-    assert g.slide_title_text(STATE) == "Current: Roadmap"
-    assert g.slide_title_text(dict(STATE, title="")) == ""
-    assert g.slide_title_text(None) == ""
-
-
 def test_notes_text():
     assert g.notes_text(STATE) == "Mention Q3.\nThen pause."
     assert "no speaker notes" in g.notes_text(dict(STATE, notes=""))
     assert "slideshow is running" in g.notes_text(None)
-
-
-def test_flash_text():
-    assert g.flash_text("Next slide", STATE) == "Next slide \u00b7 7/24"
-    assert g.flash_text("End presentation", None) == "End presentation"
-    assert g.flash_text("", STATE) == "7/24"
 
 
 def test_tray_tooltip_with_slide_position():

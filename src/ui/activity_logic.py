@@ -75,7 +75,7 @@ def can_map(record):
 def mapped_target(record, aliases):
     """Command phrase the heard text of RECORD is mapped to, or None.
 
-    ALIASES is app.aliases() ({normalised heard: command phrase})."""
+    ALIASES is app.commands.aliases() ({normalised heard: command phrase})."""
     if not aliases or not can_map(record):
         return None
     return aliases.get(user_aliases.normalize(record.heard))
@@ -105,7 +105,7 @@ def matches_search(record, query):
 def visible_records(records, kind=FILTER_ALL, query="", limit=PAGE_SIZE):
     """Records to render, newest first, and the number of matches.
 
-    RECORDS is app.activity (oldest first). Returns (shown, total) where
+    RECORDS is app.activity.records (oldest first). Returns (shown, total) where
     SHOWN holds at most LIMIT records and TOTAL counts every match."""
     matching = [record for record in reversed(records)
                 if matches_filter(record, kind)

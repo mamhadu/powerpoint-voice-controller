@@ -15,46 +15,45 @@ hooks) only call app.post(func, *args), which queues FUNC for the Tk thread;
 poll() drains that queue every POLL_MS. Never call powerpoint.* on the Tk
 thread (COM calls can block for about 2 s).
 """
-import collections
-import datetime
-import os
 import queue
 import threading
 import time
 import tkinter as tk
 import webbrowser
-from tkinter import filedialog, messagebox
+from tkinter import messagebox
 
-import power_point_voice_controller as engine
+import app_log
 import app_reset
 import command_map
+import engine_events
 import feedback
 import gui_logic
 import languages
 import model_manager
+import power_point_voice_controller as engine
 import powerpoint
-import profile_io
 import settings as settings_store
 import theme as win_theme
 import updater
-import user_aliases
 from _version import __version__
-from command_dialog import CommandEditorDialog, ImportModeDialog
 from model_dialog import ModelDownloadDialog
 from overlay import FlashOverlay
 from slide_monitor import SlideMonitor
 from ui import components
 from ui import theme as ui_theme
 from ui.events import EventBus
+from ui.services.activity import Activity
+from ui.services.commands import Commands
+from ui.services.devices import Devices
+from ui.services.profiles import Profiles
 
-DEFAULT_DEVICE_LABEL = "Windows default recording device"
+log = app_log.get(__name__)
 
 POLL_MS = 100
 DEVICE_RETRY_SECONDS = 3.0    # re-scan while the chosen device is absent
 THEME_CHECK_SECONDS = 5.0     # follow the Windows theme when set to "system"
 SLIDE_POLL_SECONDS = 1.0      # powerpoint.state() on a background thread
 FLASH_WAIT_MS = 700           # wait this long for the new slide position
-LOG_MAX_LINES = 5000
 
 # Every event the App emits, with its payload (see docs/UI_ARCHITECTURE.md).
 EVENTS = (
@@ -83,9 +82,6 @@ EVENTS = (
     "quit",              # None: the app is shutting down
 )
 
-LogEntry = collections.namedtuple("LogEntry", "stamp text tag")
-
-
 class App:
     """Non-visual controller. Create with App(root, log_queue), build the
     shell, then call start_services()."""
@@ -113,18 +109,11 @@ class App:
         self.loading = False                 # worker loading model/device
         self.state = gui_logic.APP_STOPPED
 
-        # Devices: entries for the picker; the worker reads selected_device
-        self.devices = []
-        self.device_index = 0
-        self.selected_device = gui_logic.remembered_device(
-            self.settings.last_device_name, self.settings.last_device_hostapi)
-        self.selected_lock = threading.Lock()
-
-        # Activity and log
-        self.activity_log = gui_logic.ActivityLog()
-        self.misheard = gui_logic.MisheardLog()
-        self.log_lines = collections.deque(maxlen=LOG_MAX_LINES)
-        self.last_heard = ""
+        # Areas with their own state (ui/services)
+        self.devices = Devices(self)
+        self.activity = Activity(self)
+        self.commands = Commands(self)
+        self.profiles = Profiles(self)
         self.last_command = None          # dict(name, time) or None
 
         # Slideshow readout
@@ -144,7 +133,6 @@ class App:
         self.quitting = False
         self.services_started = False
         self.last_tray_state = None
-        self.last_device_scan = time.monotonic()
         self.last_theme_check = time.monotonic()
 
         try:
@@ -154,13 +142,11 @@ class App:
         self.model_missing = not model_manager.is_installed()
         self.model_dialog = None
         self.pending_start = False
-        self.command_dialog = None
 
         # Custom commands: matched by the engine and added to the grammar.
         command_map.register(engine)
-        engine.device_chooser = self.choose_device_for_engine
-        engine.on_command = self.on_engine_command
-        engine.on_unmatched = self.on_engine_unmatched
+        engine.device_chooser = self.devices.choose_for_engine
+        engine.on_event = self.on_engine_event
 
     # ========================================================
     # Events and cross-thread posting
@@ -195,6 +181,7 @@ class App:
             try:
                 func(*args)
             except Exception as exc:
+                log.warning("App._drain_ui_queue failed", exc_info=True)
                 print(f"[ERROR] {exc}")
 
     # ========================================================
@@ -211,7 +198,7 @@ class App:
 
         self.overlay = FlashOverlay(self.root, ui_theme.palette())
         self.listener = engine.start_hotkey_listener()
-        self.refresh_devices()
+        self.devices.refresh()
         self.create_tray()
 
         self.slide_monitor = SlideMonitor(
@@ -272,6 +259,8 @@ class App:
         self.save_settings()
         if attribute == "sound_enabled":
             feedback.set_enabled(bool(value))
+        elif attribute == "diagnostics_log":
+            app_log.set_enabled(bool(value))
         elif attribute == "theme":
             self.apply_theme()
         elif attribute == "language":
@@ -341,23 +330,13 @@ class App:
         for name, value in vars(fresh).items():
             setattr(self.settings, name, value)
         feedback.set_enabled(self.settings.sound_enabled)
+        if app_log.is_active() != self.settings.diagnostics_log:
+            app_log.set_enabled(self.settings.diagnostics_log)
         self.apply_theme()
         if self.settings.language != old_language:
             self._apply_language()
 
-        device = gui_logic.remembered_device(
-            self.settings.last_device_name, self.settings.last_device_hostapi)
-        with self.selected_lock:
-            changed = (
-                (device is None) != (self.selected_device is None)
-                or (device is not None and gui_logic.device_key(device)
-                    != gui_logic.device_key(self.selected_device))
-            )
-            self.selected_device = device
-        if changed:
-            self.refresh_devices()
-            if self.is_running():
-                engine.device_selection_requested.set()
+        self.devices.follow_settings()
         self.emit("settings", None)
 
     def apply_theme(self, force=False):
@@ -371,10 +350,6 @@ class App:
         if self.overlay is not None:
             self.overlay.set_colors(ui_theme.palette())
         self.emit("theme", name)
-
-    def legacy_colors(self):
-        """Flat colour dict for the Toplevel dialogs."""
-        return win_theme.palette(self.theme_name)
 
     # ========================================================
     # State
@@ -465,6 +440,7 @@ class App:
             pythoncom.CoInitialize()
             com_ready = True
         except Exception as exc:
+            log.warning("App._run_worker failed", exc_info=True)
             print(f"[WARNING] COM initialisation failed: {exc}")
 
         try:
@@ -474,13 +450,14 @@ class App:
                 self.model = engine.load_model()
                 self.model_language = code
             self.loading = False
-            device = self.choose_device_for_engine()
+            device = self.devices.choose_for_engine()
             if device is not None:
                 engine.run_audio_recognition(self.model, device)
         except model_manager.ModelMissingError:
             print("[INFO] The speech recognition model is not installed.")
             self.post(self.on_model_missing)
         except Exception as exc:
+            log.warning("App._run_worker failed", exc_info=True)
             print(f"[ERROR] {exc}")
         finally:
             self.loading = False
@@ -489,99 +466,9 @@ class App:
             try:
                 pythoncom.CoUninitialize()
             except Exception:
+                log.debug("App._run_worker failed", exc_info=True)
                 pass
         print("[INFO] Capture stopped.")
-
-    # ========================================================
-    # Devices
-    # ========================================================
-
-    def refresh_devices(self):
-        """Re-scan the recording devices and emit "devices"."""
-        try:
-            devices = engine.get_all_input_devices()
-        except Exception as exc:
-            print(f"[ERROR] Could not list devices: {exc}")
-            devices = []
-        default = None
-        try:
-            default = engine.get_default_input_device()
-        except Exception:
-            pass
-        with self.selected_lock:
-            selected = self.selected_device
-
-        self.devices, self.device_index = gui_logic.build_device_entries(
-            devices, default, selected, DEFAULT_DEVICE_LABEL,
-            engine.is_bluetooth_device,
-        )
-        self._set_selected(self.device_index, save=False)
-        self.last_device_scan = time.monotonic()
-        self.emit("devices", self.devices)
-
-    def _set_selected(self, index, save):
-        if index < 0 or index >= len(self.devices):
-            index = 0
-        self.device_index = index
-        device = self.devices[index].device if self.devices else None
-        with self.selected_lock:
-            self.selected_device = device  # None = Windows default
-        if save:
-            self.settings.last_device_name = device["name"] if device else ""
-            self.settings.last_device_hostapi = (
-                device["hostapi"] if device else "")
-            self.save_settings()
-
-    def select_device(self, index):
-        """Use app.devices[INDEX] (0 = Windows default), save it and switch
-        the running recogniser to it."""
-        self._set_selected(index, save=True)
-        if self.is_running():
-            print("[DEVICE] Switching recording device...")
-            engine.device_selection_requested.set()
-        self.emit("devices", self.devices)
-
-    @property
-    def selected_entry(self):
-        if 0 <= self.device_index < len(self.devices):
-            return self.devices[self.device_index]
-        return None
-
-    @staticmethod
-    def is_bluetooth(entry):
-        """True when a DeviceEntry is a Bluetooth microphone."""
-        device = getattr(entry, "device", None)
-        if not device:
-            return False
-        try:
-            return bool(engine.is_bluetooth_device(device["name"]))
-        except Exception:
-            return False
-
-    def selected_is_absent(self):
-        entry = self.selected_entry
-        return entry is not None and not entry.connected
-
-    def choose_device_for_engine(self):
-        """Called on the worker thread whenever the engine needs a device.
-        Blocks until the chosen device is available (or the user stops);
-        never falls back to another device."""
-        announced = False
-        while not engine.stop_event.is_set():
-            with self.selected_lock:
-                selected = self.selected_device
-            if selected is not None:
-                device = engine.refresh_device(selected)
-            else:
-                device = engine.get_default_input_device()
-            if device is not None:
-                return device
-            engine.set_audio_state(engine.AUDIO_NONE)
-            if not announced:
-                print("[DEVICE] No recording device available. Waiting...")
-                announced = True
-            engine.stop_event.wait(1.0)
-        return None
 
     # ========================================================
     # Speech model
@@ -610,7 +497,7 @@ class App:
         if not self.window_visible or self.root.state() == "withdrawn":
             self.show_window()
         self.model_dialog = ModelDownloadDialog(
-            self.root, self.post, self.legacy_colors(),
+            self.root, self.post,
             on_installed=self._on_model_installed,
             on_closed=self._on_model_dialog_closed,
             dark=self.theme_name == "dark",
@@ -676,11 +563,14 @@ class App:
     # Engine hooks (daemon threads: only queue here)
     # ========================================================
 
-    def on_engine_command(self, name):
-        self.post(self._handle_command, name)
+    def on_engine_event(self, event):
+        """engine.on_event: called on the engine's thread, so only queue."""
+        self.post(self._handle_engine_event, event)
 
-    def on_engine_unmatched(self, text):
-        self.post(self._handle_unmatched, text)
+    def _handle_engine_event(self, event):
+        self.activity.on_engine_event(event, self.voice_enabled)
+        if isinstance(event, engine_events.CommandRan):
+            self._handle_command(event.name)
 
     def _handle_command(self, name):
         feedback.play_success()
@@ -695,153 +585,6 @@ class App:
             if self.pending_flash_after is None:
                 self.pending_flash_after = self.root.after(
                     FLASH_WAIT_MS, self._flash_timeout)
-
-    def _handle_unmatched(self, text):
-        self.misheard.add(text)
-        record = self.activity_log.mark_unmatched(text)
-        self.emit("activity", record)
-        self.emit("unrecognised", self.unrecognised_count)
-
-    # ========================================================
-    # Activity feed and log
-    # ========================================================
-
-    @property
-    def activity(self):
-        """Utterance records (gui_logic.ActivityRecord), oldest first."""
-        return self.activity_log.records()
-
-    @property
-    def unrecognised_count(self):
-        """Unread "not understood" utterances (badge on Activity)."""
-        return self.activity_log.unread_unrecognised
-
-    def mark_activity_seen(self):
-        if self.activity_log.unread_unrecognised:
-            self.activity_log.mark_seen()
-            self.emit("unrecognised", 0)
-
-    def clear_activity(self):
-        self.activity_log.clear()
-        self.misheard.clear()
-        self.emit("activity_cleared", None)
-        self.emit("unrecognised", 0)
-
-    def _handle_log_line(self, line):
-        stamp = datetime.datetime.now().strftime("%H:%M:%S")
-        tag = gui_logic.log_tag(line)
-        entry = LogEntry(stamp, line, tag)
-        self.log_lines.append(entry)
-
-        if tag.startswith("recognized"):
-            heard, _early = gui_logic.split_early(
-                line[len(gui_logic.LOG_RECOGNIZED):])
-            self.last_heard = heard
-            self.emit("heard", heard)
-
-        for record in self.activity_log.feed_line(line, self.voice_enabled):
-            self.emit("activity", record)
-        self.emit("log", entry)
-
-    def clear_log(self):
-        self.log_lines.clear()
-        self.emit("log_cleared", None)
-
-    def save_log(self, path=None):
-        """Write the log to PATH (asks when None). Returns the path or None."""
-        if path is None:
-            path = filedialog.asksaveasfilename(
-                parent=self.root, defaultextension=".txt",
-                filetypes=[("Text files", "*.txt")],
-                initialfile="voice_controller_log.txt",
-            )
-        if not path:
-            return None
-        with open(path, "w", encoding="utf-8") as handle:
-            for entry in self.log_lines:
-                handle.write(f"{entry.stamp}  {entry.text}\n")
-        return path
-
-    # ========================================================
-    # Aliases
-    # ========================================================
-
-    @staticmethod
-    def aliases():
-        """{heard phrase: command phrase}."""
-        return user_aliases.all_aliases()
-
-    @staticmethod
-    def command_choices():
-        """Command phrases an alias can point to (built-in and custom)."""
-        return engine.command_choices()
-
-    def add_alias(self, phrase, target):
-        """Map a heard PHRASE to command TARGET. Returns (ok, message)."""
-        if not phrase:
-            return False, "Select a heard phrase first."
-        if not target:
-            return False, "Choose the command it should trigger."
-        try:
-            heard = user_aliases.add_alias(phrase, target)
-        except ValueError as exc:
-            return False, str(exc)
-        except OSError as exc:
-            return False, f"Could not save the alias: {exc}"
-        self.misheard.remove(phrase)
-        self.emit("aliases", None)
-        return True, f'Saved: "{heard}" now means "{target}".'
-
-    def remove_alias(self, heard):
-        try:
-            user_aliases.remove_alias(heard)
-        except (ValueError, OSError) as exc:
-            return False, f"Could not remove the alias: {exc}"
-        self.emit("aliases", None)
-        return True, f'Removed the alias "{heard}".'
-
-    # ========================================================
-    # Custom commands
-    # ========================================================
-
-    @staticmethod
-    def custom_commands():
-        """Custom command dicts {"phrase", "name", "steps"}."""
-        return command_map.all_commands()
-
-    def open_command_editor(self, entry=None, on_saved=None):
-        """Open the add (ENTRY None) / edit dialog. ON_SAVED(entry) runs
-        after a save; "commands" is emitted too."""
-        if self.command_dialog is not None and not self.command_dialog.closed:
-            self.command_dialog.top.lift()
-            return
-
-        def saved(new_entry):
-            self.emit("commands", None)
-            if on_saved is not None:
-                on_saved(new_entry)
-
-        def closed():
-            self.command_dialog = None
-
-        self.command_dialog = CommandEditorDialog(
-            self.root, self.legacy_colors(), on_saved=saved, entry=entry,
-            dark=self.theme_name == "dark", on_closed=closed,
-        )
-
-    def remove_command(self, phrase, confirm=True):
-        """Remove a custom command. Returns (ok, message); (False, "") when
-        the user cancelled the confirmation."""
-        if confirm and not messagebox.askyesno(
-                "Remove command", f'Remove the command "{phrase}"?',
-                parent=self.root):
-            return False, ""
-        try:
-            command_map.remove_command(phrase)
-        except OSError as exc:
-            return False, f"Could not remove the command: {exc}"
-        self.emit("commands", None)
-        return True, f'Removed the command "{phrase}".'
 
     # ========================================================
     # Storage and reset
@@ -944,6 +687,9 @@ class App:
         try:
             folder = app_reset.reset_all()
         except (app_reset.ResetError, OSError) as exc:
+            if self.settings.diagnostics_log:
+                app_log.setup()
+            log.warning("Reset failed: %s", exc)
             self.resetting = False
             messagebox.showerror("Reset the app", str(exc), parent=self.root)
             return False, str(exc)
@@ -958,85 +704,6 @@ class App:
         return True, "The app was reset."
 
     # ========================================================
-    # Profiles
-    # ========================================================
-
-    @staticmethod
-    def _profile_filetypes():
-        return [
-            ("Voice Controller profile", f"*{profile_io.PROFILE_EXTENSION}"),
-            ("All files", "*.*"),
-        ]
-
-    def _profile_result(self, ok, message):
-        self.emit("profile", {"ok": ok, "message": message})
-        return ok, message
-
-    def export_profile(self, include_device=False):
-        """Ask for a file and export. Returns (ok, message); also emits
-        "profile". (False, "") when cancelled."""
-        path = filedialog.asksaveasfilename(
-            parent=self.root, title="Export profile",
-            defaultextension=profile_io.PROFILE_EXTENSION,
-            filetypes=self._profile_filetypes(),
-            initialfile=gui_logic.default_profile_filename(
-                profile_io.PROFILE_EXTENSION),
-        )
-        if not path:
-            return False, ""
-        path = gui_logic.ensure_profile_extension(
-            path, profile_io.PROFILE_EXTENSION)
-        try:
-            saved = profile_io.export_profile(path,
-                                              include_device=include_device)
-        except OSError as exc:
-            return self._profile_result(
-                False, f"Could not export the profile: {exc}")
-        return self._profile_result(True, f"Profile exported to {saved}")
-
-    def import_profile(self):
-        """Ask for a file, then Merge/Replace; the result arrives as a
-        "profile" event (settings/aliases/commands events follow)."""
-        path = filedialog.askopenfilename(
-            parent=self.root, title="Import profile",
-            filetypes=self._profile_filetypes(),
-        )
-        if not path:
-            return
-        try:
-            profile = profile_io.read_profile(path, strict=False)
-        except profile_io.ProfileError as exc:
-            self._profile_result(False, str(exc))
-            messagebox.showerror("Import profile", str(exc), parent=self.root)
-            return
-        ImportModeDialog(
-            self.root, self.legacy_colors(),
-            gui_logic.profile_preview_text(profile, os.path.basename(path)),
-            on_choice=lambda mode, device: self._run_import(path, mode,
-                                                            device),
-            offer_device=gui_logic.profile_has_device(profile),
-            dark=self.theme_name == "dark",
-        )
-
-    def _run_import(self, path, mode, include_device):
-        try:
-            summary = profile_io.import_profile(
-                path, mode=mode, include_device=include_device)
-        except (profile_io.ProfileError, OSError) as exc:
-            message = (str(exc) if isinstance(exc, profile_io.ProfileError)
-                       else f"The profile could not be imported: {exc}")
-            self._profile_result(False, message)
-            messagebox.showerror("Import profile", message, parent=self.root)
-            return
-        self.reload_settings()
-        self.emit("aliases", None)
-        self.emit("commands", None)
-        self._profile_result(not summary.errors,
-                             f"Profile imported ({mode}).")
-        messagebox.showinfo("Profile imported", summary.text(),
-                            parent=self.root)
-
-    # ========================================================
     # Updates
     # ========================================================
 
@@ -1047,6 +714,7 @@ class App:
             try:
                 info = updater.check_latest(__version__)
             except Exception:
+                log.debug("App.check_updates.work failed", exc_info=True)
                 info = None
             self.post(self._on_update_result, info, manual)
 
@@ -1098,6 +766,7 @@ class App:
             )
             self.tray.start()
         except Exception as exc:
+            log.warning("App.create_tray failed", exc_info=True)
             self.tray = None
             print(f"[WARNING] System tray unavailable: {exc}")
 
@@ -1157,8 +826,7 @@ class App:
         if self.quitting:
             return
         self.quitting = True
-        engine.on_command = None
-        engine.on_unmatched = None
+        engine.on_event = None
         engine.stop_event.set()
 
         if self.model_dialog is not None:
@@ -1174,6 +842,7 @@ class App:
             try:
                 self.listener.stop()
             except Exception:
+                log.debug("App.quit failed", exc_info=True)
                 pass
         self.emit("quit", None)
         self.bus.clear()
@@ -1204,13 +873,13 @@ class App:
             except queue.Empty:
                 break
             try:
-                self._handle_log_line(line)
+                self.activity.add_log_line(line)
             except Exception as exc:
+                log.warning("App._poll failed", exc_info=True)
                 print(f"[ERROR] Log line handling failed: {exc}")
 
         self._drain_ui_queue()
-        for record in self.activity_log.expire():
-            self.emit("activity", record)
+        self.activity.expire()
 
         self._update_state()
         self._update_tray()
@@ -1218,9 +887,11 @@ class App:
         now = time.monotonic()
         # While the remembered microphone is unplugged, keep looking for it
         # so the picker flips from "(not connected)" to normal.
-        if (self.selected_is_absent()
-                and now - self.last_device_scan >= DEVICE_RETRY_SECONDS):
-            self.refresh_devices()
+        devices = self.devices
+        if (devices.selected_is_absent() and not devices.rescan_running
+                and now - devices.last_scan >= DEVICE_RETRY_SECONDS):
+            devices.last_scan = now
+            devices.rescan_in_background()
 
         if (self.settings.theme == "system"
                 and now - self.last_theme_check >= THEME_CHECK_SECONDS):
@@ -1231,12 +902,19 @@ class App:
         self.root.after(POLL_MS, self._poll)
 
 
+def _report_callback_exception(kind, value, traceback):
+    """Errors in Tk callbacks: into the log file and the engine log."""
+    log.error("Error in a window callback", exc_info=(kind, value, traceback))
+    print(f"[ERROR] {kind.__name__}: {value}")
+
+
 def run(log_queue=None):
     """Create the window, the App and the shell, then run the Tk loop."""
     from ui.shell import Shell
 
     ui_theme.init_dpi_awareness()
     root = tk.Tk()
+    root.report_callback_exception = _report_callback_exception
     app = App(root, log_queue)
     ui_theme.apply(root, app.theme_name)
     Shell(root, app)

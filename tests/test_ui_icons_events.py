@@ -1,14 +1,12 @@
 import ast
-import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+from ui import icons
+from ui.events import EventBus
 
-from ui import icons  # noqa: E402
-from ui.events import EventBus  # noqa: E402
+ROOT = Path(__file__).resolve().parent.parent
 
 REQUIRED_ICONS = (
     "home", "commands", "activity", "settings", "mic", "mic_off", "bluetooth",

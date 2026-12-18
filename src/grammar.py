@@ -15,7 +15,10 @@ anything else; Vosk ignores unknown words with a warning.
 import json
 import re
 
+import app_log
 import languages
+
+log = app_log.get(__name__)
 
 UNKNOWN = "[unk]"
 
@@ -31,8 +34,8 @@ NUMBER_WORDS = (
 # Vosk homophones of number words, accepted by the number parser.
 NUMBER_HOMOPHONES = ("to", "too", "for", "won", "ate")
 
-# Words of newer commands ("white screen", "go back"); listed explicitly so the grammar has them even
-# before the engine's command table contains them.
+# Words of newer commands ("white screen", "go back"); listed explicitly so the
+# grammar has them even before the engine's command table contains them.
 BASE_PHRASES = (
     "next slide", "previous slide", "first slide", "last slide",
     "go to slide", "go back", "black screen", "white screen", "resume",
@@ -56,54 +59,21 @@ def is_valid_word(word):
 
 
 def _engine_phrases():
-    """Phrases taken from the engine's tables, read defensively."""
-    try:
-        import power_point_voice_controller as engine
-    except Exception:
-        return []
+    """Phrases taken from the engine's matching tables (one snapshot)."""
+    import power_point_voice_controller as engine
 
-    phrases = []
-
-    commands = getattr(engine, "COMMANDS", ())
-    try:
-        entries = commands.keys() if isinstance(commands, dict) else commands
-        for entry in entries:
-            if isinstance(entry, str):
-                phrases.append(entry)
-            elif isinstance(entry, (tuple, list)) and entry:
-                if isinstance(entry[0], str):
-                    phrases.append(entry[0])
-    except Exception:
-        pass
-
-    try:
-        phrases.extend(str(p) for p in engine.command_choices())
-    except Exception:
-        pass
-
-    for attribute in ("FILLER_WORDS", "GOTO_SLIDE_WORDS", "NUMBER_WORDS"):
-        try:
-            phrases.extend(str(w) for w in getattr(engine, attribute, ()))
-        except Exception:
-            pass
-
-    try:
-        for prefix in getattr(engine, "GOTO_PREFIXES", ()):
-            phrases.append(" ".join(str(w) for w in prefix))
-    except Exception:
-        pass
-
-    # Only the canonical words of WORD_ALIASES belong in the grammar. Their
-    # mis-hearing variants ("life", "flight", ...) exist to rescue free-form
-    # recognition; adding them to a restricted grammar would let the decoder
-    # pick them instead of being forced onto the real command word.
-    aliases = getattr(engine, "WORD_ALIASES", {})
-    try:
-        phrases.extend(str(word) for word in aliases)
-    except Exception:
-        pass
-
-    return phrases
+    language = engine.current_language()     # read once: one language
+    phrases = [phrase for phrase, _name, _action in language.commands]
+    phrases.extend(language.fillers)
+    phrases.extend(language.slide_words)
+    phrases.extend(language.number_words)
+    phrases.extend(" ".join(prefix) for prefix in language.goto_prefixes)
+    # Only the canonical words of the word aliases belong in the grammar.
+    # Their mis-hearing variants ("life", "flight", ...) exist to rescue
+    # free-form recognition; adding them to a restricted grammar would let
+    # the decoder pick them instead of being forced onto the real word.
+    phrases.extend(language.word_aliases)
+    return [str(phrase) for phrase in phrases]
 
 
 def _language_phrases():
@@ -117,7 +87,7 @@ def _language_phrases():
         sources += list(language.homophones)
         for prefix in language.goto_prefixes:
             for slide in language.slide_targets:
-                sources.append(" ".join(prefix + (slide,)))
+                sources.append(" ".join((*prefix, slide)))
     return sources
 
 
@@ -126,6 +96,7 @@ def _user_alias_phrases():
         import user_aliases
         data = user_aliases.all_aliases()
     except Exception:
+        log.debug("_user_alias_phrases failed", exc_info=True)
         return []
 
     phrases = []
@@ -140,6 +111,7 @@ def _vocabulary_phrases():
         import vocabulary
         return list(vocabulary.extra_phrases())
     except Exception:
+        log.debug("_vocabulary_phrases failed", exc_info=True)
         return []
 
 

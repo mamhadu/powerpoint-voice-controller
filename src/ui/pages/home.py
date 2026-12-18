@@ -17,13 +17,13 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
+import app_log
 import gui_logic
 from ui import components as ui
 from ui import home_logic as logic
-from ui import icons
-from ui import layout
-from ui import theme
-from ui import tokens
+from ui import icons, layout, theme, tokens
+
+log = app_log.get(__name__)
 
 LEVEL_MS = 66
 CLOCK_MS = 1000
@@ -73,6 +73,7 @@ class Tag(tk.Canvas, ui.Themed):
             from tkinter import font as tkfont
             text_width = tkfont.Font(self, font=font).measure(self.text)
         except Exception:
+            log.debug("Tag._draw failed", exc_info=True)
             text_width = len(self.text) * theme.px(self, 7)
         h = self._height
         width = text_width + theme.px(self, 20)
@@ -125,9 +126,9 @@ class HomePage(ui.Page):
         self.every(CLOCK_MS, self._tick_clock)
 
         self._on_state(app.state)
-        self._on_devices(app.devices)
+        self._on_devices(app.devices.entries)
         self._on_slide(app.slide_state)
-        self._on_heard(app.last_heard)
+        self._on_heard(app.activity.last_heard)
         self._on_command(app.last_command)
 
     # ---- construction ----
@@ -221,7 +222,7 @@ class HomePage(ui.Page):
         self.device_combo.bind("<<ComboboxSelected>>", self._device_chosen)
         self.bt_tag = Tag(row, kind="accent")
         self.bt_tag.pack(side="left", padx=(px(SP["xs"]), 0))
-        ui.IconButton(row, "refresh", command=self.app.refresh_devices,
+        ui.IconButton(row, "refresh", command=self.app.devices.refresh,
                       surface="card").pack(side="left", padx=(px(SP["xxs"]), 0))
 
         self.warning_row = ttk.Frame(card.body, style="CardBody.TFrame")
@@ -290,6 +291,7 @@ class HomePage(ui.Page):
         try:
             voice = self.app.voice_enabled
         except Exception:
+            log.debug("HomePage._on_state failed", exc_info=True)
             voice = True
         spec = logic.primary_button(state, voice)
         self._action = spec["action"]
@@ -308,11 +310,11 @@ class HomePage(ui.Page):
         entries = list(entries or [])
         self.device_combo["values"] = [entry.label for entry in entries]
         if entries:
-            index = self.app.device_index
+            index = self.app.devices.index
             if 0 <= index < len(entries):
                 self.device_combo.current(index)
-        entry = self.app.selected_entry
-        bluetooth = bool(entry) and self.app.is_bluetooth(entry)
+        entry = self.app.devices.selected_entry
+        bluetooth = bool(entry) and self.app.devices.is_bluetooth(entry)
         self.device_icon.configure(
             text=icons.text_for(self, logic.device_icon(bluetooth)))
         self.bt_tag.set("Bluetooth" if bluetooth else "")
@@ -325,7 +327,7 @@ class HomePage(ui.Page):
             self.warning_row.pack_forget()
 
     def _device_chosen(self, _event=None):
-        self.app.select_device(self.device_combo.current())
+        self.app.devices.select(self.device_combo.current())
 
     def _on_command(self, command):
         self._command = command

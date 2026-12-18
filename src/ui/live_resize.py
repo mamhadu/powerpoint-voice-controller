@@ -15,7 +15,10 @@ live. Moving the window does nothing.
 
 import sys
 
+import app_log
 from ui import layout
+
+log = app_log.get(__name__)
 
 THAW_LAG_MS = 80
 WM_SETREDRAW = 0x000B
@@ -72,6 +75,7 @@ class LiveResize:
             try:
                 self._user32 = _User32()
             except Exception:
+                log.debug("LiveResize.__init__ failed", exc_info=True)
                 self._user32 = None
         if self._user32 is not None:
             root.bind("<Configure>", self._on_configure, add="+")
@@ -88,10 +92,12 @@ class LiveResize:
             try:
                 self.root.after_cancel(self._job)
             except Exception:
+                log.debug("LiveResize._on_configure failed", exc_info=True)
                 pass
         try:
             self._job = self.root.after(self.settle_ms, self.thaw)
         except Exception:
+            log.debug("LiveResize._on_configure failed", exc_info=True)
             self._job = None
             self.thaw()
 
@@ -99,6 +105,7 @@ class LiveResize:
         try:
             return self.area.winfo_id()
         except Exception:
+            log.debug("LiveResize._hwnd failed", exc_info=True)
             return None
 
     def _freeze(self):
@@ -111,6 +118,7 @@ class LiveResize:
             self._user32.set_redraw(hwnd, False)
             self.frozen = True
         except Exception:
+            log.debug("LiveResize._freeze failed", exc_info=True)
             self.frozen = False
 
     def thaw(self):
@@ -127,4 +135,5 @@ class LiveResize:
             self._user32.set_redraw(hwnd, True)
             self._user32.repaint(hwnd)
         except Exception:
+            log.debug("LiveResize.thaw failed", exc_info=True)
             pass

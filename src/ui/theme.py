@@ -30,16 +30,12 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
+import app_log
 import theme as win_theme
 from ui import tokens
 
-# Label styles that get a "Card." twin with the card background.
-LABEL_STYLES = (
-    "TLabel", "Secondary.TLabel", "Muted.TLabel", "Caption.TLabel",
-    "BodyStrong.TLabel", "BodyLarge.TLabel", "Subtitle.TLabel",
-    "Title.TLabel", "Display.TLabel", "Accent.TLabel", "Success.TLabel",
-    "Ok.TLabel", "Warning.TLabel", "Error.TLabel", "Icon.TLabel",
-)
+log = app_log.get(__name__)
+
 CARD_WIDGET_STYLES = (
     "TButton", "Accent.TButton", "Big.Accent.TButton", "Big.TButton",
     "Toolbutton", "Icon.Toolbutton", "Switch.TCheckbutton", "TCheckbutton",
@@ -79,9 +75,11 @@ def init_dpi_awareness():
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)  # system aware
         except Exception:
+            log.debug("init_dpi_awareness failed", exc_info=True)
             ctypes.windll.user32.SetProcessDPIAware()
         return True
     except Exception:
+        log.debug("init_dpi_awareness failed", exc_info=True)
         return False
 
 
@@ -97,7 +95,7 @@ def scale(widget=None):
 
 def px(widget, value):
     """Effective pixels (tokens.SPACE, sizes) to device pixels."""
-    return int(round(value * scale(widget)))
+    return round(value * scale(widget))
 
 
 # ------------------------------------------------------------
@@ -180,6 +178,7 @@ def _load_sv_ttk(root):
 
         sv_ttk._load_theme(ttk.Style(root))
     except Exception as exc:
+        log.warning("_load_sv_ttk failed", exc_info=True)
         print(f"[WARNING] Sun Valley theme unavailable ({exc}); "
               "using the built-in ttk theme.")
         return False
@@ -238,11 +237,26 @@ def apply(root, name):
 def _restyle_existing(widget):
     """Recolour the drop-down lists of existing comboboxes (new ones use the
     option database)."""
-    legacy = win_theme.palette(current())
     for child in widget.winfo_children():
         if isinstance(child, ttk.Combobox):
-            win_theme.restyle_combobox_popdown(child, legacy)
+            restyle_combobox_popdown(child)
         _restyle_existing(child)
+
+
+def restyle_combobox_popdown(combobox):
+    """Recolour the already-created drop-down list of a ttk Combobox."""
+    c = palette()
+    try:
+        popdown = str(combobox.tk.call("ttk::combobox::PopdownWindow",
+                                       str(combobox)))
+        combobox.tk.call(
+            f"{popdown}.f.l", "configure",
+            "-background", c["layer2"], "-foreground", c["text_primary"],
+            "-selectbackground", c["accent"],
+            "-selectforeground", c["on_accent"],
+        )
+    except tk.TclError:
+        log.debug("Combobox list not restyled", exc_info=True)
 
 
 def _configure_styles(style, c):
@@ -310,6 +324,7 @@ def _configure_styles(style, c):
         row = tkfont.Font(font=f.get("body")).metrics("linespace")
         style.configure("Treeview", rowheight=int(row * 1.8))
     except Exception:
+        log.debug("_configure_styles failed", exc_info=True)
         pass
 
 
@@ -370,7 +385,7 @@ def style_classic(widget, role="field"):
         except tk.TclError:
             pass
     if isinstance(widget, ttk.Combobox):
-        win_theme.restyle_combobox_popdown(widget, win_theme.palette(current()))
+        restyle_combobox_popdown(widget)
 
 
 # ------------------------------------------------------------
@@ -381,6 +396,7 @@ def windows_build():
     try:
         return sys.getwindowsversion().build
     except Exception:
+        log.debug("windows_build failed", exc_info=True)
         return 0
 
 
@@ -407,6 +423,7 @@ def apply_window_effects(window, dark):
         return False
     try:
         import ctypes
+
         import pywinstyles
 
         pywinstyles.apply_style(hwnd, "mica")
@@ -418,4 +435,5 @@ def apply_window_effects(window, dark):
         win_theme.set_dark_title_bar(hwnd, dark)
         return True
     except Exception:
+        log.debug("apply_window_effects failed", exc_info=True)
         return False

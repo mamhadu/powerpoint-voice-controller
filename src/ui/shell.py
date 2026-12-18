@@ -14,14 +14,17 @@
 
 Pages come from ui.pages.PAGES (see ui/pages/__init__.py); the shell knows
 nothing about their content. It marks the unread "not understood" count on
-Activity and calls app.mark_activity_seen() while Activity is shown.
+Activity and calls app.activity.mark_seen() while Activity is shown.
 """
 import tkinter as tk
 from tkinter import ttk
 
+import app_log
 import gui_logic
 from ui import components, icons, live_resize, pages, tokens
 from ui import theme as ui_theme
+
+log = app_log.get(__name__)
 
 WINDOW_SIZE = (1040, 720)
 MIN_SIZE = (820, 560)
@@ -125,12 +128,14 @@ class Shell(ttk.Frame, components.Themed):
             self.root.iconbitmap(default=str(gui_logic.asset_path("icon.ico")))
             return
         except Exception:
+            log.debug("Shell._set_window_icon failed", exc_info=True)
             pass
         try:
             self._icon_image = tk.PhotoImage(
                 file=str(gui_logic.asset_path("icon.png")))
             self.root.iconphoto(True, self._icon_image)
         except Exception:
+            log.debug("Shell._set_window_icon failed", exc_info=True)
             pass
 
     def _app_logo(self, size):
@@ -143,6 +148,7 @@ class Shell(ttk.Frame, components.Themed):
             self._logo = ImageTk.PhotoImage(image, master=self)
             return self._logo
         except Exception:
+            log.debug("Shell._app_logo failed", exc_info=True)
             return None
 
     def _build_sidebar(self):
@@ -212,6 +218,7 @@ class Shell(ttk.Frame, components.Themed):
                 if check is not None and check(self.app):
                     return spec.key
             except Exception as exc:
+                log.warning("Shell._first_page failed", exc_info=True)
                 print(f"[ERROR] Page '{spec.key}' check failed: {exc}")
         return "home"
 
@@ -219,6 +226,7 @@ class Shell(ttk.Frame, components.Themed):
         try:
             page = spec.create(self.page_host, self.app)
         except Exception as exc:
+            log.warning("Shell._create_page failed", exc_info=True)
             print(f"[ERROR] Page '{spec.key}' could not be created: {exc}")
             page = components.Page(self.page_host, self.app)
             components.EmptyState(
@@ -248,7 +256,7 @@ class Shell(ttk.Frame, components.Themed):
             item.set_selected(item_key == key)
         page.show()
         if key == "activity":
-            self.app.mark_activity_seen()
+            self.app.activity.mark_seen()
 
     # ---------------- app events ----------------
 
@@ -258,7 +266,7 @@ class Shell(ttk.Frame, components.Themed):
 
     def _on_unrecognised(self, count):
         if count and self.current == "activity":
-            self.app.mark_activity_seen()
+            self.app.activity.mark_seen()
             return
         item = self.nav_items.get("activity")
         if item is not None:

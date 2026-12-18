@@ -1,14 +1,12 @@
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+import settings as settings_store
+from ui import pages
+from ui import settings_logic as logic
+from ui.pages import onboarding
 
-import settings as settings_store  # noqa: E402
-from ui import settings_logic as logic  # noqa: E402
-from ui.pages import onboarding  # noqa: E402
-from ui import pages  # noqa: E402
+ROOT = Path(__file__).resolve().parent.parent
 
 ENTRIES = [
     logic.SearchEntry("theme", "Appearance", "App theme",
@@ -50,24 +48,30 @@ def test_theme_labels_round_trip():
 
 # ------------------------------------------------------------ search
 
+def found(query):
+    """Keys of the entries the search shows for QUERY, in order."""
+    return [key for keys in logic.visible_groups(ENTRIES, query).values()
+            for key in keys]
+
+
 def test_empty_query_shows_everything():
-    assert logic.filter_entries(ENTRIES, "") == [e.key for e in ENTRIES]
-    assert logic.filter_entries(ENTRIES, "   ") == [e.key for e in ENTRIES]
+    assert found("") == [e.key for e in ENTRIES]
+    assert found("   ") == [e.key for e in ENTRIES]
 
 
 def test_search_matches_title_description_keywords_and_group():
-    assert logic.filter_entries(ENTRIES, "theme") == ["theme"]
-    assert logic.filter_entries(ENTRIES, "MICROPHONE") == ["auto_start"]
-    assert logic.filter_entries(ENTRIES, "beep") == ["sound_enabled"]
-    assert logic.filter_entries(ENTRIES, "feedback") == [
+    assert found("theme") == ["theme"]
+    assert found("MICROPHONE") == ["auto_start"]
+    assert found("beep") == ["sound_enabled"]
+    assert found("feedback") == [
         "sound_enabled", "overlay_position"]
 
 
 def test_search_needs_every_word_and_ignores_punctuation():
-    assert logic.filter_entries(ENTRIES, "dark mode") == ["theme"]
-    assert logic.filter_entries(ENTRIES, "dark sound") == []
-    assert logic.filter_entries(ENTRIES, "sound!") == ["sound_enabled"]
-    assert logic.filter_entries(ENTRIES, "pos") == ["overlay_position"]
+    assert found("dark mode") == ["theme"]
+    assert found("dark sound") == []
+    assert found("sound!") == ["sound_enabled"]
+    assert found("pos") == ["overlay_position"]
 
 
 def test_visible_groups_hides_empty_groups_and_keeps_order():
@@ -114,3 +118,25 @@ def test_update_message():
     assert logic.update_message({"message": "", "info": None}) == \
         "You have the latest version."
     assert logic.update_message(None) == ""
+
+
+def test_log_size_text():
+    from ui import settings_logic
+
+    assert settings_logic.log_size_text(0, True) == "On · Empty (at most 3 MB)"
+    assert settings_logic.log_size_text(1, False).startswith("Off · 1 KB")
+    assert settings_logic.log_size_text(250_400, True).startswith("On · 250 KB")
+    assert settings_logic.log_size_text(2_345_678, True).startswith("On · 2.3 MB")
+
+
+def test_diagnostics_log_setting_turns_logging_off_and_on(app):
+    import app_log
+
+    try:
+        app.set_setting("diagnostics_log", True)
+        assert app_log.is_active()
+        app.set_setting("diagnostics_log", False)
+        assert not app_log.is_active()
+        assert app.settings.diagnostics_log is False
+    finally:
+        app_log.close()

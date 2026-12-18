@@ -1,10 +1,6 @@
 import struct
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-import power_point_voice_controller as eng  # noqa: E402
+import power_point_voice_controller as eng
 
 
 def pcm(*samples):

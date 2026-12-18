@@ -69,6 +69,18 @@ def model_storage_text(status):
     return f"Downloaded, {megabytes} MB"
 
 
+def log_size_text(size_bytes, enabled):
+    """Status line of the diagnostics log row."""
+    if size_bytes <= 0:
+        used = "Empty"
+    elif size_bytes < 1_000_000:
+        used = f"{max(1, round(size_bytes / 1000))} KB"
+    else:
+        used = f"{size_bytes / 1_000_000:.1f} MB"
+    state = "On" if enabled else "Off"
+    return f"{state} · {used} (at most 3 MB)"
+
+
 def theme_label(key):
     return THEME_NAMES.get(key, THEME_NAMES["system"])
 
@@ -99,7 +111,7 @@ class SearchEntry:
 
     def haystack(self):
         return normalize(" ".join(
-            (self.group, self.title, self.description) + tuple(self.keywords)))
+            (self.group, self.title, self.description, *self.keywords)))
 
 
 def normalize(text):
@@ -117,11 +129,6 @@ def matches(entry, query):
         return True
     hay = entry.haystack()
     return all(word in hay for word in words)
-
-
-def filter_entries(entries, query):
-    """Keys of the entries matching QUERY, in their original order."""
-    return [entry.key for entry in entries if matches(entry, query)]
 
 
 def visible_groups(entries, query):

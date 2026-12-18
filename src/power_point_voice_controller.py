@@ -1,25 +1,30 @@
 
-import sys
+import contextlib
+import functools
 import json
 import queue
-import re
+import sys
+import threading
 import time
 from array import array
-import threading
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
 
-import sounddevice as sd
 import pyautogui
+import sounddevice as sd
 from pynput import keyboard
-from vosk import Model, KaldiRecognizer
+from vosk import KaldiRecognizer, Model
 
 import actions
+import app_log
+import engine_events as events
 import languages
 import model_manager
 import powerpoint
 import user_aliases
 
+log = app_log.get(__name__)
 
 # ============================================================
 # CONFIGURATION
@@ -29,8 +34,17 @@ APP_NAME = "PowerPoint Voice Controller"
 MODEL_NAME = model_manager.MODEL_NAME
 
 PREFERRED_SAMPLE_RATE = 16000
+# Audio arrives in blocks of this length. Short blocks let a command fire
+# soon after it is spoken (each partial result needs a new block).
+AUDIO_BLOCK_SECONDS = 0.1
 DEVICE_CHECK_INTERVAL = 2.0
 RECONNECT_DELAY = 2.0
+# An open stream that delivers no audio for this long is treated as lost
+# (e.g. a Bluetooth headset switched off while listening).
+STREAM_STALL_SECONDS = 3.0
+# PortAudio reads the device list once; rescan_devices() re-reads it at
+# most this often.
+RESCAN_MIN_INTERVAL = 1.0
 COMMAND_COOLDOWN = 1.0
 AUDIO_QUEUE_MAX_SIZE = 50
 
@@ -116,10 +130,78 @@ def is_bluetooth_device(name):
     return any(marker in name for marker in markers)
 
 
+# ============================================================
+# PORTAUDIO DEVICE LIST
+# ============================================================
+
+# PortAudio builds its device list when it is initialised and never updates
+# it, so a microphone connected later is invisible until it is
+# re-initialised. That is only allowed while no stream is open, and no other
+# PortAudio call may run meanwhile: every device query and stream opening
+# takes this lock.
+_portaudio_lock = threading.RLock()
+_open_streams = 0
+_last_rescan = 0.0
+
+
+def _with_portaudio_lock(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        with _portaudio_lock:
+            return func(*args, **kwargs)
+    return wrapper
+
+
+def rescan_devices(force=False):
+    """Make PortAudio re-read the recording devices (connected or removed
+    since it started). Does nothing while a stream is open, or when the last
+    rescan was less than RESCAN_MIN_INTERVAL ago (unless FORCE). Returns
+    True when the list was re-read. About 80 ms: call it off the Tk thread
+    when it repeats."""
+    global _last_rescan
+    with _portaudio_lock:
+        if _open_streams:
+            return False
+        now = time.monotonic()
+        if not force and now - _last_rescan < RESCAN_MIN_INTERVAL:
+            return False
+        _last_rescan = now
+        try:
+            sd._terminate()
+            sd._initialize()
+        except Exception as exc:
+            log.warning("rescan_devices failed", exc_info=True)
+            print(f"[AUDIO WARNING] Could not rescan the devices: {exc}")
+            try:
+                sd._initialize()
+            except Exception:
+                log.debug("rescan_devices failed", exc_info=True)
+                pass
+            return False
+    return True
+
+
+@contextlib.contextmanager
+def open_audio_stream(device, sample_rate):
+    """Open and start the input stream; rescans wait until it is closed."""
+    global _open_streams
+    with _portaudio_lock:
+        stream = create_audio_stream(device, sample_rate)
+        _open_streams += 1
+    try:
+        with stream:
+            yield stream
+    finally:
+        with _portaudio_lock:
+            _open_streams -= 1
+
+
+@_with_portaudio_lock
 def get_hostapis():
     return sd.query_hostapis()
 
 
+@_with_portaudio_lock
 def get_all_input_devices():
     """
     Enumerate recording devices.
@@ -177,6 +259,7 @@ def get_all_input_devices():
 # WINDOWS DEFAULT INPUT
 # ============================================================
 
+@_with_portaudio_lock
 def get_default_input_device():
     """
     Get the Windows WASAPI default recording device.
@@ -309,6 +392,7 @@ def update_audio_level(data):
     try:
         target = compute_level(data)
     except Exception:
+        log.debug("update_audio_level failed", exc_info=True)
         return
     weight = LEVEL_ATTACK if target > _audio_level else LEVEL_DECAY
     _audio_level += (target - _audio_level) * weight
@@ -336,7 +420,13 @@ def clear_audio_queue():
             break
 
 
+_last_audio_time = 0.0   # time.monotonic() of the last audio block
+
+
 def audio_callback(indata, frames, callback_time, status):
+    global _last_audio_time
+    _last_audio_time = time.monotonic()
+
     if status:
         print(f"[AUDIO WARNING] {status}")
 
@@ -356,6 +446,7 @@ def audio_callback(indata, frames, callback_time, status):
             pass
 
 
+@_with_portaudio_lock
 def get_supported_sample_rate(device):
     rates = [
         PREFERRED_SAMPLE_RATE,
@@ -386,7 +477,9 @@ def get_supported_sample_rate(device):
 
             return rate
 
-        except Exception:
+        except (sd.PortAudioError, ValueError) as exc:
+            # Expected: e.g. 16 kHz is not offered, the next rate is tried.
+            log.debug("%s Hz not supported by %s: %s", rate, device["name"], exc)
             continue
 
     raise RuntimeError(
@@ -403,7 +496,7 @@ def create_audio_stream(device, sample_rate):
     return sd.RawInputStream(
         device=device["index"],
         samplerate=sample_rate,
-        blocksize=8000,
+        blocksize=max(160, int(sample_rate * AUDIO_BLOCK_SECONDS)),
         dtype="int16",
         channels=1,
         callback=audio_callback,
@@ -429,24 +522,36 @@ def _act(name, arg=None):
     return (actions.action(name, arg),)
 
 
-CMD_BLACK = languages.BLACK
-CMD_WHITE = languages.WHITE
-CMD_RESUME = languages.RESUME
+# Matching tables of the active speech language (languages.py). They are
+# replaced as ONE object by set_language(), so a match running on the
+# recognition thread never mixes two languages: each match reads _tables
+# once and uses that snapshot throughout.
+@dataclass(frozen=True)
+class _Tables:
+    language: languages.Language
+    # (phrase, command name, steps). Phrases are matched after filler words
+    # are removed, so "go to the beginning" == "go to beginning". The first
+    # phrase listed for a command is its canonical phrase.
+    commands: tuple
+    fillers: frozenset           # politeness / articles, ignored
+    word_aliases: dict           # known Vosk mis-recognitions per word
+    goto_prefixes: tuple         # "go to" ...
+    slide_words: frozenset       # "slide" ...
 
-# The tables below follow the active speech language (languages.py) and are
-# re-bound by set_language(). They start in English.
-LANGUAGE = languages.current()
 
-# (phrase, command name, steps). Phrases are matched after filler
-# words are removed, so "go to the beginning" == "go to beginning".
-# The first phrase listed for a command is its canonical phrase.
-COMMANDS = ()
+def _make_tables(language):
+    return _Tables(
+        language=language,
+        commands=tuple((phrase, name, _act(action))
+                       for phrase, name, action in language.commands),
+        fillers=language.fillers,
+        word_aliases=language.word_aliases,
+        goto_prefixes=language.goto_prefixes,
+        slide_words=language.slide_words,
+    )
 
-# Words ignored when matching (politeness / articles).
-FILLER_WORDS = frozenset()
 
-# Known Vosk mis-recognitions, per expected word.
-WORD_ALIASES = {}
+_tables = _make_tables(languages.current())
 
 # Fuzzy (similarity) matching is only allowed for longer words;
 # short words must match exactly or via an alias.
@@ -457,31 +562,17 @@ FUZZY_MIN_RATIO = 0.80
 # so ordinary sentences that merely contain a command are ignored.
 MAX_EXTRA_WORDS = 1
 
-# "go to slide N" / "slide N"
-GOTO_PREFIXES = ()
-GOTO_SLIDE_PREFIX = ()          # first entry of GOTO_PREFIXES
-GOTO_SLIDE_WORDS = frozenset()
-NUMBER_WORDS = ()
 MAX_SLIDE_NUMBER = languages.MAX_SLIDE_NUMBER
 
 
-def _bind_language(language):
-    """Point the matching tables at LANGUAGE (no side effects elsewhere)."""
-    global LANGUAGE, COMMANDS, FILLER_WORDS, WORD_ALIASES
-    global GOTO_PREFIXES, GOTO_SLIDE_PREFIX, GOTO_SLIDE_WORDS, NUMBER_WORDS
-    LANGUAGE = language
-    COMMANDS = tuple(
-        (phrase, name, _act(action)) for phrase, name, action in language.commands
-    )
-    FILLER_WORDS = language.fillers
-    WORD_ALIASES = language.word_aliases
-    GOTO_PREFIXES = language.goto_prefixes
-    GOTO_SLIDE_PREFIX = language.goto_prefixes[0]
-    GOTO_SLIDE_WORDS = language.slide_words
-    NUMBER_WORDS = language.number_words
+def current_language():
+    """The Language the matching tables belong to."""
+    return _tables.language
 
 
-_bind_language(LANGUAGE)
+def builtin_commands():
+    """(phrase, command name, steps) of the active language."""
+    return _tables.commands
 
 
 def set_language(code):
@@ -491,12 +582,14 @@ def set_language(code):
     between utterances; a different model needs the capture restarted (the
     GUI does that) because the loaded Vosk model belongs to one language.
     """
+    global _tables
     language = languages.set_current(code)
-    _bind_language(language)
+    _tables = _make_tables(language)          # one assignment: atomic
     try:
         import vocabulary
         vocabulary.changed()
     except Exception:
+        log.debug("set_language failed", exc_info=True)
         pass
     return language
 
@@ -554,6 +647,7 @@ def _match_extra(text):
         try:
             result = matcher(text)
         except Exception as error:
+            log.warning("_match_extra failed", exc_info=True)
             print(f"[MATCHER] {error}")
             continue
 
@@ -570,12 +664,13 @@ def _match_extra(text):
     return None
 
 
-def command_choices():
+def command_choices(t=None):
     """Canonical, human-readable command phrases (e.g. for a dropdown)."""
+    t = t or _tables
     choices = []
     seen = set()
 
-    for phrase, name, _steps in COMMANDS:
+    for phrase, name, _steps in t.commands:
         if name not in seen:
             seen.add(name)
             choices.append(phrase)
@@ -588,15 +683,16 @@ user_aliases.set_target_validator(
 )
 
 
-def tokenize(text):
-    return [word for word in languages.words(text) if word not in FILLER_WORDS]
+def tokenize(text, t=None):
+    fillers = (t or _tables).fillers
+    return [word for word in languages.words(text) if word not in fillers]
 
 
-def word_matches(heard, expected):
+def word_matches(heard, expected, t=None):
     if heard == expected:
         return True
 
-    if heard in WORD_ALIASES.get(expected, ()):
+    if heard in (t or _tables).word_aliases.get(expected, ()):
         return True
 
     # Accents are optional (typed phrases, or a model spelling without them).
@@ -610,30 +706,32 @@ def word_matches(heard, expected):
     return False
 
 
-def parse_number(words):
+def parse_number(words, t=None):
     """Parse spoken digits/words (1..999) in the active language, or None."""
-    return LANGUAGE.parse_number(list(words))
+    return (t or _tables).language.parse_number(list(words))
 
 
-def _goto_rest(heard):
+def _goto_rest(heard, t):
     """Words after a "go to" prefix of the active language, or None."""
-    for prefix in GOTO_PREFIXES:
+    for prefix in t.goto_prefixes:
         size = len(prefix)
         if len(heard) > size and tuple(heard[:size]) == prefix:
             return list(heard[size:])
     return None
 
 
-def _is_slide_word(word, fuzzy=False):
-    if word in GOTO_SLIDE_WORDS:
+def _is_slide_word(word, t, fuzzy=False):
+    if word in t.slide_words:
         return True
-    return fuzzy and any(word_matches(word, t) for t in LANGUAGE.slide_targets)
+    return fuzzy and any(word_matches(word, target, t)
+                         for target in t.language.slide_targets)
 
 
-def match_slide_number(heard):
+def match_slide_number(heard, t=None):
     """Match "go to slide N" / "slide N" -> (name, steps) or None."""
+    t = t or _tables
     words = list(heard)
-    rest = _goto_rest(words)
+    rest = _goto_rest(words, t)
 
     if rest is not None and len(rest) >= 1:
         words = rest
@@ -641,10 +739,10 @@ def match_slide_number(heard):
     else:
         fuzzy = False
 
-    if len(words) < 2 or not _is_slide_word(words[0], fuzzy):
+    if len(words) < 2 or not _is_slide_word(words[0], t, fuzzy):
         return None
 
-    number = parse_number(words[1:])
+    number = parse_number(words[1:], t)
 
     if number is None:
         return None
@@ -652,20 +750,20 @@ def match_slide_number(heard):
     return f"Go to slide {number}", _act(actions.GOTO, number)
 
 
-def _match_goto_builtin(heard):
+def _match_goto_builtin(heard, t):
     """"go to the last slide" -> the built-in "last slide" command.
 
     Only phrases of built-in commands ending in a slide word are accepted
     after "go to", and they must match exactly (no extra words).
     """
-    rest = _goto_rest(heard)
+    rest = _goto_rest(heard, t)
     if rest is None or not rest:
         return None
 
-    for phrase, _name, _steps in COMMANDS:
-        tokens = tokenize(phrase)
-        if len(tokens) > 1 and tokens[-1] in GOTO_SLIDE_WORDS:
-            builtin = _match_phrase(rest, phrase)
+    for phrase, _name, _steps in t.commands:
+        tokens = tokenize(phrase, t)
+        if len(tokens) > 1 and tokens[-1] in t.slide_words:
+            builtin = _match_phrase(rest, phrase, t)
 
             if builtin is not None:
                 return builtin
@@ -673,13 +771,13 @@ def _match_goto_builtin(heard):
     return None
 
 
-def _match_phrase(heard, wanted):
+def _match_phrase(heard, wanted, t):
     """Match one canonical phrase (by its tokens) against heard tokens."""
-    for phrase, command, steps in COMMANDS:
+    for phrase, command, steps in t.commands:
         if wanted is not None and phrase != wanted:
             continue
 
-        expected = tokenize(phrase)
+        expected = tokenize(phrase, t)
         size = len(expected)
         extra = 0 if wanted is not None else MAX_EXTRA_WORDS
 
@@ -690,7 +788,8 @@ def _match_phrase(heard, wanted):
             window = heard[start:start + size]
 
             if all(
-                word_matches(h, e) for h, e in zip(window, expected)
+                word_matches(h, e, t)
+                for h, e in zip(window, expected, strict=True)
             ):
                 return command, steps
 
@@ -706,11 +805,11 @@ def _command_name_in_any_language(phrase):
     return None
 
 
-def _command_by_name(name):
+def _command_by_name(name, t):
     """(command, steps) of the active language's built-in NAME, or None."""
     if name is None:
         return None
-    for _phrase, command, steps in COMMANDS:
+    for _phrase, command, steps in t.commands:
         if command == name:
             return command, steps
     return None
@@ -729,7 +828,8 @@ def match_command(text):
     words.
     """
 
-    heard = tokenize(text)
+    t = _tables      # one snapshot for the whole match (see _Tables)
+    heard = tokenize(text, t)
 
     if not heard:
         return None
@@ -737,12 +837,12 @@ def match_command(text):
     target = user_aliases.lookup(" ".join(heard))
 
     if target is not None:
-        aliased = _match_phrase(tokenize(target), target)
+        aliased = _match_phrase(tokenize(target, t), target, t)
 
         if aliased is None:
             # The alias was made in another speech language ("next slide"
             # while Portuguese is active): run the same command.
-            aliased = _command_by_name(_command_name_in_any_language(target))
+            aliased = _command_by_name(_command_name_in_any_language(target), t)
 
         if aliased is not None:
             return aliased
@@ -752,27 +852,27 @@ def match_command(text):
     if extra is not None:
         return extra
 
-    numbered = match_slide_number(heard)
+    numbered = match_slide_number(heard, t)
 
     if numbered is not None:
         return numbered
 
-    goto_builtin = _match_goto_builtin(heard)
+    goto_builtin = _match_goto_builtin(heard, t)
 
     if goto_builtin is not None:
         return goto_builtin
 
-    return _match_phrase(heard, None)
+    return _match_phrase(heard, None, t)
 
 
 # ============================================================
 # EVENT HOOKS AND COMMAND EXECUTION
 # ============================================================
 
-# Optional listeners (set by the GUI). Called on a short-lived worker
-# thread so a slow or faulty listener never blocks recognition.
-on_command = None    # callable(name: str)
-on_unmatched = None  # callable(text: str)
+# Optional listener (set by the GUI): called with each engine_events event,
+# in order, on the engine's thread. It must return quickly (the GUI only
+# queues the event); an exception in it is logged and ignored.
+on_event = None      # callable(event: engine_events.EngineEvent)
 
 # Screen state set by this app (used by the key fallback, where "b" and
 # "w" toggle, and by "resume").
@@ -809,20 +909,16 @@ _SIMPLE_KEYS = {
 }
 
 
-def _call_hook(hook, argument):
-    try:
-        hook(argument)
-    except Exception as error:
-        print(f"[HOOK] Listener failed: {error}")
-
-
-def _fire_hook(hook, argument):
-    if hook is None:
+def _emit(event):
+    """Give EVENT to the on_event listener, if any."""
+    listener = on_event
+    if listener is None:
         return
-
-    threading.Thread(
-        target=_call_hook, args=(hook, argument), daemon=True
-    ).start()
+    try:
+        listener(event)
+    except Exception as error:
+        log.warning("on_event listener failed for %r", event, exc_info=True)
+        print(f"[HOOK] Listener failed: {error}")
 
 
 def _set_screen(black=False, white=False):
@@ -925,10 +1021,7 @@ def _run_com_action(name, arg):
     """Run an action through PowerPoint COM. Returns True on success."""
     function = getattr(powerpoint, _COM_FUNCTIONS[name])
 
-    if name in actions.ACTIONS_WITH_ARG:
-        done = bool(function(arg))
-    else:
-        done = bool(function())
+    done = bool(function(arg) if name in actions.ACTIONS_WITH_ARG else function())
 
     if done:
         if name == actions.BLACK:
@@ -999,11 +1092,11 @@ _EDIT_VIEW_ACTIONS = {
 
 
 def _log_route(name, arg, route, done, reason=""):
-    """One log line saying how an action was sent and whether it worked."""
+    """Report how an action was sent and whether it worked."""
     what = name if arg is None else f"{name} {arg}"
-    result = "ok" if done else "not done"
-    suffix = f" ({reason})" if reason else ""
-    print(f"[CONTROL] {what} via {route}: {result}{suffix}")
+    event = events.Routed(what, route, done, reason)
+    print(f"[CONTROL] {event.describe()}")
+    _emit(event)
 
 
 def execute_steps(steps):
@@ -1035,6 +1128,7 @@ def execute_steps(steps):
             executed = True
 
         except Exception as error:
+            log.warning("execute_steps failed", exc_info=True)
             print(f"[COMMAND] Step {step!r} failed: {error}")
 
     return executed
@@ -1051,7 +1145,7 @@ def execute_command(text):
     match = match_command(text)
 
     if match is None:
-        _fire_hook(on_unmatched, text)
+        _emit(events.Unmatched(text))
         return
 
     now = time.monotonic()
@@ -1066,7 +1160,7 @@ def execute_command(text):
 
     print(f"[COMMAND] {command}")
     last_command_time = now
-    _fire_hook(on_command, command)
+    _emit(events.CommandRan(command))
 
 
 # ============================================================
@@ -1105,9 +1199,11 @@ USE_GRAMMAR = True
 
 # Act on partial results: a short command (one that cannot be extended by
 # further words, unlike "go to slide twenty ...") fires as soon as the same
-# partial text has been seen this many times in a row.
+# partial text has been seen this many times in a row, i.e. once it has not
+# changed for (PARTIAL_STABLE_COUNT - 1) audio blocks: 0.3 s with 0.1 s
+# blocks. (With the old 0.5 s blocks it took 0.5 to 1 s.)
 USE_PARTIAL_RESULTS = True
-PARTIAL_STABLE_COUNT = 2
+PARTIAL_STABLE_COUNT = 4
 
 UNKNOWN_TOKEN = grammar.UNKNOWN
 
@@ -1141,6 +1237,7 @@ def create_recognizer(model, sample_rate):
             print("[VOICE] Restricted command grammar enabled.")
             return recognizer
         except Exception as error:
+            log.warning("create_recognizer failed", exc_info=True)
             print(f"[VOICE] Grammar unavailable, using full vocabulary: {error}")
 
     return KaldiRecognizer(model, sample_rate)
@@ -1182,6 +1279,7 @@ def _apply_grammar(recognizer, state):
         recognizer.SetGrammar(grammar.grammar_json())
         print("[VOICE] Command grammar updated.")
     except Exception as error:
+        log.warning("_apply_grammar failed", exc_info=True)
         print(f"[VOICE] Could not update the grammar: {error}")
 
     state.reset()
@@ -1206,6 +1304,7 @@ def is_early_command(match):
             if kind == "action" and step[1] == "goto":
                 return False
     except Exception:
+        log.debug("is_early_command failed", exc_info=True)
         return False
 
     return True
@@ -1218,6 +1317,7 @@ def _handle_partial(recognizer, state):
     try:
         partial = json.loads(recognizer.PartialResult()).get("partial", "")
     except Exception:
+        log.debug("_handle_partial failed", exc_info=True)
         return
 
     partial = clean_recognized_text(partial).lower()
@@ -1244,12 +1344,14 @@ def _handle_partial(recognizer, state):
     try:
         match = match_command(partial)
     except Exception:
+        log.debug("_handle_partial failed", exc_info=True)
         return
 
     if match is None or not is_early_command(match):
         return
 
     print(f"[RECOGNIZED] {partial} (early)")
+    _emit(events.Heard(partial, early=True))
     state.fired = partial
     execute_command(partial)
 
@@ -1285,6 +1387,7 @@ def process_audio_queue(recognizer):
             return
 
         print(f"[RECOGNIZED] {recognized_text}")
+        _emit(events.Heard(recognized_text))
         execute_command(recognized_text)
 
     elif USE_PARTIAL_RESULTS:
@@ -1316,6 +1419,7 @@ def run_device(device, model):
     try:
         sample_rate = get_supported_sample_rate(device)
     except Exception as exc:
+        log.warning("run_device failed", exc_info=True)
         set_audio_state(AUDIO_NOT_READY)
         print(f"[AUDIO ERROR] {exc}")
         return "error"
@@ -1328,8 +1432,11 @@ def run_device(device, model):
 
     print("[AUDIO] Opening recording stream...")
 
+    global _last_audio_time
+
     try:
-        with create_audio_stream(device, sample_rate):
+        with open_audio_stream(device, sample_rate):
+            _last_audio_time = time.monotonic()
             set_audio_state(AUDIO_READY)
             print("[AUDIO] Recording started successfully.")
             print("[VOICE] Waiting for commands...")
@@ -1348,6 +1455,14 @@ def run_device(device, model):
 
                 now = time.monotonic()
 
+                if now - _last_audio_time >= STREAM_STALL_SECONDS:
+                    set_audio_state(AUDIO_NONE)
+                    print(
+                        f"[AUDIO] No audio for {STREAM_STALL_SECONDS:.0f}s; "
+                        "the device was probably disconnected."
+                    )
+                    return "device_lost"
+
                 if now - last_check >= DEVICE_CHECK_INTERVAL:
                     last_check = now
 
@@ -1365,6 +1480,7 @@ def run_device(device, model):
         return "stopped"
 
     except Exception as exc:
+        log.warning("run_device failed", exc_info=True)
         set_audio_state(AUDIO_NOT_READY)
         print(f"[AUDIO ERROR] {exc}")
         return "error"
@@ -1410,10 +1526,12 @@ def run_audio_recognition(model, selected_device):
             if stop_event.wait(RECONNECT_DELAY):
                 break
 
+            rescan_devices(force=True)   # see a reconnected device
             selected_device = select_input_device()
             continue
 
         if result == "device_changed":
+            rescan_devices(force=True)
             refreshed = refresh_device(selected_device)
 
             if refreshed:
