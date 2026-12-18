@@ -11,7 +11,7 @@ MARKER_FILE = ".ppvc-data"
 # Everything the app itself keeps in its data folder.
 APP_FILES = frozenset({
     MARKER_FILE, "settings.json", "user_aliases.json", "command_map.json",
-    "models",
+    "models", "logs",
 })
 
 

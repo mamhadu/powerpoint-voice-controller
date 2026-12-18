@@ -21,7 +21,10 @@ import time
 import tkinter as tk
 from tkinter import font as tkfont
 
+import app_log
 from ui import icons, tokens
+
+log = app_log.get(__name__)
 
 # ------------------------------------------------------------
 # Win32 constants
@@ -123,6 +126,7 @@ def toast_detail(state):
 
         state = gui_logic.normalize_slide_state(state)
     except Exception:
+        log.debug("toast_detail failed", exc_info=True)
         state = None
     if state is None or not 1 <= state["slide"] <= state["total"]:
         return ""
@@ -277,6 +281,7 @@ def apply_no_focus_styles(hwnd):
         )
         return True
     except Exception:
+        log.debug("apply_no_focus_styles failed", exc_info=True)
         return False
 
 
@@ -293,6 +298,7 @@ def place_no_activate(hwnd, x, y, width, height):
         )
         return True
     except Exception:
+        log.debug("place_no_activate failed", exc_info=True)
         return False
 
 
@@ -326,6 +332,7 @@ def work_area_for(hwnd=None):
                                         ctypes.byref(rect), 0):
             return (rect.left, rect.top, rect.right, rect.bottom)
     except Exception:
+        log.debug("work_area_for failed", exc_info=True)
         pass
     return None
 
@@ -360,6 +367,7 @@ def set_rounded_corners(hwnd, border=None):
                 ctypes.byref(ref), ctypes.sizeof(ref))
         return True
     except Exception:
+        log.debug("set_rounded_corners failed", exc_info=True)
         return False
 
 
@@ -416,6 +424,7 @@ class FlashOverlay:
             wid = self.top.winfo_id()
             return _user32().GetParent(wid) or wid
         except Exception:
+            log.debug("FlashOverlay._real_hwnd failed", exc_info=True)
             return 0
 
     def _font(self, role):
@@ -424,6 +433,7 @@ class FlashOverlay:
 
             return ui_theme.font_tuple(role, self.root)
         except Exception:
+            log.debug("FlashOverlay._font failed", exc_info=True)
             return tokens.font_spec(role, ())
 
     def _px(self, value):
@@ -432,6 +442,7 @@ class FlashOverlay:
 
             return ui_theme.px(self.root, value)
         except Exception:
+            log.debug("FlashOverlay._px failed", exc_info=True)
             return int(value)
 
     @property
@@ -628,6 +639,7 @@ class FlashOverlay:
             self.hide()
             self.top.destroy()
         except Exception:
+            log.debug("FlashOverlay.destroy failed", exc_info=True)
             pass
 
 

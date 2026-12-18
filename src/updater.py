@@ -4,6 +4,10 @@ import re
 import urllib.request
 from dataclasses import dataclass
 
+import app_log
+
+log = app_log.get(__name__)
+
 DEFAULT_REPO = "mamhadu/powerpoint-voice-controller"
 USER_AGENT = "PowerPointVoiceController-update-check"
 
@@ -75,4 +79,5 @@ def check_latest(current_version, repo=DEFAULT_REPO, timeout=5.0):
             notes=str(data.get("body") or ""),
         )
     except Exception:
+        log.debug("check_latest failed", exc_info=True)
         return None

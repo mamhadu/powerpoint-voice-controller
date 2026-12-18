@@ -15,7 +15,10 @@ anything else; Vosk ignores unknown words with a warning.
 import json
 import re
 
+import app_log
 import languages
+
+log = app_log.get(__name__)
 
 UNKNOWN = "[unk]"
 
@@ -60,6 +63,7 @@ def _engine_phrases():
     try:
         import power_point_voice_controller as engine
     except Exception:
+        log.debug("_engine_phrases failed", exc_info=True)
         return []
 
     phrases = []
@@ -74,23 +78,27 @@ def _engine_phrases():
                   and isinstance(entry[0], str)):
                 phrases.append(entry[0])
     except Exception:
+        log.debug("_engine_phrases failed", exc_info=True)
         pass
 
     try:
         phrases.extend(str(p) for p in engine.command_choices())
     except Exception:
+        log.debug("_engine_phrases failed", exc_info=True)
         pass
 
     for attribute in ("FILLER_WORDS", "GOTO_SLIDE_WORDS", "NUMBER_WORDS"):
         try:
             phrases.extend(str(w) for w in getattr(engine, attribute, ()))
         except Exception:
+            log.debug("_engine_phrases failed", exc_info=True)
             pass
 
     try:
         for prefix in getattr(engine, "GOTO_PREFIXES", ()):
             phrases.append(" ".join(str(w) for w in prefix))
     except Exception:
+        log.debug("_engine_phrases failed", exc_info=True)
         pass
 
     # Only the canonical words of WORD_ALIASES belong in the grammar. Their
@@ -101,6 +109,7 @@ def _engine_phrases():
     try:
         phrases.extend(str(word) for word in aliases)
     except Exception:
+        log.debug("_engine_phrases failed", exc_info=True)
         pass
 
     return phrases
@@ -126,6 +135,7 @@ def _user_alias_phrases():
         import user_aliases
         data = user_aliases.all_aliases()
     except Exception:
+        log.debug("_user_alias_phrases failed", exc_info=True)
         return []
 
     phrases = []
@@ -140,6 +150,7 @@ def _vocabulary_phrases():
         import vocabulary
         return list(vocabulary.extra_phrases())
     except Exception:
+        log.debug("_vocabulary_phrases failed", exc_info=True)
         return []
 
 

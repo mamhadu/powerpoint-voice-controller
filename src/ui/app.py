@@ -25,6 +25,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox
 
+import app_log
 import app_reset
 import command_map
 import feedback
@@ -46,6 +47,8 @@ from slide_monitor import SlideMonitor
 from ui import components
 from ui import theme as ui_theme
 from ui.events import EventBus
+
+log = app_log.get(__name__)
 
 DEFAULT_DEVICE_LABEL = "Windows default recording device"
 
@@ -196,6 +199,7 @@ class App:
             try:
                 func(*args)
             except Exception as exc:
+                log.warning("App._drain_ui_queue failed", exc_info=True)
                 print(f"[ERROR] {exc}")
 
     # ========================================================
@@ -466,6 +470,7 @@ class App:
             pythoncom.CoInitialize()
             com_ready = True
         except Exception as exc:
+            log.warning("App._run_worker failed", exc_info=True)
             print(f"[WARNING] COM initialisation failed: {exc}")
 
         try:
@@ -482,6 +487,7 @@ class App:
             print("[INFO] The speech recognition model is not installed.")
             self.post(self.on_model_missing)
         except Exception as exc:
+            log.warning("App._run_worker failed", exc_info=True)
             print(f"[ERROR] {exc}")
         finally:
             self.loading = False
@@ -490,6 +496,7 @@ class App:
             try:
                 pythoncom.CoUninitialize()
             except Exception:
+                log.debug("App._run_worker failed", exc_info=True)
                 pass
         print("[INFO] Capture stopped.")
 
@@ -508,12 +515,14 @@ class App:
         try:
             devices = engine.get_all_input_devices()
         except Exception as exc:
+            log.warning("App.refresh_devices failed", exc_info=True)
             print(f"[ERROR] Could not list devices: {exc}")
             devices = []
         default = None
         try:
             default = engine.get_default_input_device()
         except Exception:
+            log.debug("App.refresh_devices failed", exc_info=True)
             pass
         with self.selected_lock:
             selected = self.selected_device
@@ -581,6 +590,7 @@ class App:
         try:
             return bool(engine.is_bluetooth_device(device["name"]))
         except Exception:
+            log.debug("App.is_bluetooth failed", exc_info=True)
             return False
 
     def selected_is_absent(self):
@@ -967,9 +977,13 @@ class App:
         self.model = None
         self.model_language = None
 
+        logging_was_on = app_log.is_active()
         try:
             folder = app_reset.reset_all()
         except (app_reset.ResetError, OSError) as exc:
+            if logging_was_on:
+                app_log.setup()
+            log.warning("Reset failed: %s", exc)
             self.resetting = False
             messagebox.showerror("Reset the app", str(exc), parent=self.root)
             return False, str(exc)
@@ -1073,6 +1087,7 @@ class App:
             try:
                 info = updater.check_latest(__version__)
             except Exception:
+                log.debug("App.check_updates.work failed", exc_info=True)
                 info = None
             self.post(self._on_update_result, info, manual)
 
@@ -1124,6 +1139,7 @@ class App:
             )
             self.tray.start()
         except Exception as exc:
+            log.warning("App.create_tray failed", exc_info=True)
             self.tray = None
             print(f"[WARNING] System tray unavailable: {exc}")
 
@@ -1200,6 +1216,7 @@ class App:
             try:
                 self.listener.stop()
             except Exception:
+                log.debug("App.quit failed", exc_info=True)
                 pass
         self.emit("quit", None)
         self.bus.clear()
@@ -1232,6 +1249,7 @@ class App:
             try:
                 self._handle_log_line(line)
             except Exception as exc:
+                log.warning("App._poll failed", exc_info=True)
                 print(f"[ERROR] Log line handling failed: {exc}")
 
         self._drain_ui_queue()
@@ -1258,12 +1276,19 @@ class App:
         self.root.after(POLL_MS, self._poll)
 
 
+def _report_callback_exception(kind, value, traceback):
+    """Errors in Tk callbacks: into the log file and the engine log."""
+    log.error("Error in a window callback", exc_info=(kind, value, traceback))
+    print(f"[ERROR] {kind.__name__}: {value}")
+
+
 def run(log_queue=None):
     """Create the window, the App and the shell, then run the Tk loop."""
     from ui.shell import Shell
 
     ui_theme.init_dpi_awareness()
     root = tk.Tk()
+    root.report_callback_exception = _report_callback_exception
     app = App(root, log_queue)
     ui_theme.apply(root, app.theme_name)
     Shell(root, app)

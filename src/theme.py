@@ -3,6 +3,9 @@
 The design tokens live in ui/tokens.py and the ttk styling in ui/theme.py;
 this module keeps the display-free helpers shared by the dialogs.
 """
+import app_log
+
+log = app_log.get(__name__)
 
 APPS_USE_LIGHT_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 APPS_USE_LIGHT_VALUE = "AppsUseLightTheme"
@@ -55,6 +58,7 @@ def system_theme_is_dark(reader=read_apps_use_light_theme):
     try:
         return reader() == 0
     except Exception:
+        log.debug("system_theme_is_dark failed", exc_info=True)
         return False
 
 
@@ -81,6 +85,7 @@ def set_dark_title_bar(hwnd, dark):
             ) == 0:
                 return True
     except Exception:
+        log.debug("set_dark_title_bar failed", exc_info=True)
         pass
     return False
 
@@ -93,6 +98,7 @@ def toplevel_hwnd(widget):
         wid = widget.winfo_id()
         return ctypes.windll.user32.GetParent(wid) or wid
     except Exception:
+        log.debug("toplevel_hwnd failed", exc_info=True)
         return 0
 
 
@@ -109,4 +115,5 @@ def restyle_combobox_popdown(combobox, colors):
             "-selectforeground", colors["select_fg"],
         )
     except Exception:
+        log.debug("restyle_combobox_popdown failed", exc_info=True)
         pass

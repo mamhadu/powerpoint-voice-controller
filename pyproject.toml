@@ -24,6 +24,7 @@ select = [
     "SIM",      # simplifications
     "N",        # naming
     "RUF",      # ruff's own checks (incl. unused noqa comments)
+    "BLE",      # a broad `except Exception` must log the error (exc_info)
 ]
 ignore = [
     "SIM105",   # contextlib.suppress instead of try/except/pass: style only

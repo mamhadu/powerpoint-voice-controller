@@ -5,15 +5,18 @@ windowed exe has no console, so sys.stdout may be None), then runs the
 Windows 11 style UI from the ui package. The App controller reads the queue
 to fill the activity feed and the engine log.
 """
+import logging
 import queue
 import sys
 
+import app_log
 from log_capture import QueueWriter
 
 log_queue = queue.Queue()
 
-sys.stdout = QueueWriter(log_queue)
-sys.stderr = QueueWriter(log_queue)
+sys.stdout = QueueWriter(log_queue, app_log.get("console"))
+sys.stderr = QueueWriter(log_queue, app_log.get("console"), logging.WARNING)
+app_log.setup()
 
 # The engine registers the alias target validator when it is imported, so
 # it is imported (by ui.app) before anything uses user_aliases.

@@ -32,9 +32,12 @@ import weakref
 from tkinter import ttk
 from typing import ClassVar
 
+import app_log
 import gui_logic
 from ui import icons, layout, tokens
 from ui import theme as ui_theme
+
+log = app_log.get(__name__)
 
 _themed = weakref.WeakSet()
 
@@ -46,6 +49,7 @@ def refresh_theme():
             if widget.winfo_exists():
                 widget.on_theme_changed()
         except Exception as exc:
+            log.warning("refresh_theme failed", exc_info=True)
             print(f"[ERROR] Theme refresh of {widget!r} failed: {exc}")
 
 
@@ -132,6 +136,7 @@ class Page(ttk.Frame, Themed):
             try:
                 timer[1]()
             except Exception as exc:
+                log.warning("Page._schedule.tick failed", exc_info=True)
                 print(f"[ERROR] {type(self).__name__} timer: {exc}")
             if self.visible:
                 self._schedule(timer)

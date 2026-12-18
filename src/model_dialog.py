@@ -9,10 +9,13 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
+import app_log
 import gui_logic
 import languages
 import model_manager
 import theme
+
+log = app_log.get(__name__)
 
 INTRO, DOWNLOADING, CANCELLING, ERROR = "intro", "downloading", "cancelling", "error"
 
@@ -231,6 +234,7 @@ class ModelDownloadDialog:
         except model_manager.ModelDownloadError as exc:
             self.post(self._on_failed, attempt, str(exc))
         except Exception as exc:  # never leave the dialog hanging
+            log.debug("ModelDownloadDialog._work failed", exc_info=True)
             self.post(self._on_failed, attempt,
                       f"The download failed unexpectedly: {exc}")
         else:

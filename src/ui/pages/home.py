@@ -17,10 +17,13 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
+import app_log
 import gui_logic
 from ui import components as ui
 from ui import home_logic as logic
 from ui import icons, layout, theme, tokens
+
+log = app_log.get(__name__)
 
 LEVEL_MS = 66
 CLOCK_MS = 1000
@@ -70,6 +73,7 @@ class Tag(tk.Canvas, ui.Themed):
             from tkinter import font as tkfont
             text_width = tkfont.Font(self, font=font).measure(self.text)
         except Exception:
+            log.debug("Tag._draw failed", exc_info=True)
             text_width = len(self.text) * theme.px(self, 7)
         h = self._height
         width = text_width + theme.px(self, 20)
@@ -287,6 +291,7 @@ class HomePage(ui.Page):
         try:
             voice = self.app.voice_enabled
         except Exception:
+            log.debug("HomePage._on_state failed", exc_info=True)
             voice = True
         spec = logic.primary_button(state, voice)
         self._action = spec["action"]

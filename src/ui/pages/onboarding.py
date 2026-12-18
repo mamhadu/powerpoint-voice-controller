@@ -13,10 +13,13 @@ The shell opens this page first while settings.onboarding_done is False
 import tkinter as tk
 from tkinter import ttk
 
+import app_log
 from ui import components as ui
 from ui import icons
 from ui import settings_logic as logic
 from ui import theme as ui_theme
+
+log = app_log.get(__name__)
 
 CARD_WIDTH = 480
 
@@ -219,6 +222,7 @@ class OnboardingPage(ui.Page):
         try:
             none_installed = not self.app.any_model_installed()
         except Exception:
+            log.debug("OnboardingPage._update_model failed", exc_info=True)
             none_installed = self.app.model_missing
         if none_installed:
             if not self.no_model_warning.winfo_ismapped():

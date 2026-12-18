@@ -16,9 +16,12 @@ import os
 import threading
 
 import actions
+import app_log
 import vocabulary
 from app_paths import app_data_dir
 from user_aliases import normalize
+
+log = app_log.get(__name__)
 
 COMMANDS_FILE_NAME = "command_map.json"
 
@@ -250,6 +253,7 @@ def _known_keys():
     try:
         import pyautogui
     except Exception:
+        log.debug("_known_keys failed", exc_info=True)
         return None
 
     return set(getattr(pyautogui, "KEYBOARD_KEYS", ()) or ()) or None

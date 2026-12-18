@@ -6,6 +6,9 @@ wrap changes the content height, which can change the width again, and Tk
 re-lays out forever (root.update() never returns). next_wraplength() adds
 hysteresis and WrapGroup applies it to a set of labels.
 """
+import app_log
+
+log = app_log.get(__name__)
 
 
 def next_wraplength(current, available, slack=32, minimum=120):
@@ -62,6 +65,7 @@ class Settler:
         try:
             self._job = self.widget.after(self.settle_ms, self._fire)
         except Exception:          # tk.TclError: widget destroyed
+            log.debug("Settler.push failed", exc_info=True)
             self._job = None
 
     def flush(self):
@@ -79,6 +83,7 @@ class Settler:
         try:
             self.func(value)
         except Exception:          # tk.TclError: widget destroyed
+            log.debug("Settler._apply failed", exc_info=True)
             pass
 
     def _cancel(self):
@@ -86,6 +91,7 @@ class Settler:
             try:
                 self.widget.after_cancel(self._job)
             except Exception:
+                log.debug("Settler._cancel failed", exc_info=True)
                 pass
             self._job = None
 
@@ -94,6 +100,7 @@ def _exists(widget):
     try:
         return bool(widget.winfo_exists())
     except Exception:
+        log.debug("_exists failed", exc_info=True)
         return False
 
 
@@ -132,6 +139,7 @@ class WrapGroup:
                 self._apply(entry)
                 alive.append(entry)
             except Exception:      # tk.TclError: destroyed by a rebuild
+                log.debug("WrapGroup.update failed", exc_info=True)
                 pass
         self._labels = alive
 

@@ -12,10 +12,13 @@ Search, grouping and row texts are pure helpers in ui.commands_logic.
 import tkinter as tk
 from tkinter import ttk
 
+import app_log
 import gui_logic
 from ui import commands_logic as logic
 from ui import components as ui
 from ui import icons, layout
+
+log = app_log.get(__name__)
 
 GROUP_ICONS = {"Navigation": "slide", "Screen": "window",
                "Slideshow": "play", "Other": "commands"}
@@ -33,6 +36,7 @@ class CommandsPage(ui.Page):
         try:
             self._choices = list(app.command_choices())
         except Exception as exc:  # engine unavailable: aliases still listed
+            log.warning("CommandsPage.__init__ failed", exc_info=True)
             print(f"[ERROR] Command choices unavailable: {exc}")
             self._choices = []
 
@@ -221,6 +225,7 @@ class CommandsPage(ui.Page):
         try:
             entries = self.app.custom_commands()
         except Exception as exc:
+            log.debug("CommandsPage._refresh_custom failed", exc_info=True)
             entries = []
             self._set_status(self.custom_status, False,
                              f"Could not read your commands: {exc}")
@@ -340,6 +345,7 @@ class CommandsPage(ui.Page):
         try:
             aliases = self.app.aliases()
         except Exception as exc:
+            log.debug("CommandsPage._refresh_aliases failed", exc_info=True)
             aliases = {}
             self._set_status(self.alias_status, False,
                              f"Could not read the aliases: {exc}")
@@ -440,6 +446,7 @@ class CommandsPage(ui.Page):
         try:
             self._choices = list(self.app.command_choices())
         except Exception:
+            log.debug("CommandsPage._on_language failed", exc_info=True)
             self._choices = []
         self.builtin_note.configure(
             text=gui_logic.builtin_note(self.app.language.code))
@@ -468,6 +475,7 @@ class CommandsPage(ui.Page):
                 + len(logic.filter_commands(self.app.custom_commands(), words))
                 + len(logic.filter_aliases(self.app.aliases(), words)))
         except Exception:
+            log.debug("CommandsPage._update_search_result failed", exc_info=True)
             return
         self.search_result.configure(
             text="No matches" if not total

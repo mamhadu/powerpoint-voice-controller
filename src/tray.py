@@ -5,8 +5,11 @@ callables given by the GUI, which marshal them onto the Tk thread.
 """
 import threading
 
+import app_log
 import gui_logic
 from ui import tokens
+
+log = app_log.get(__name__)
 
 
 def make_tray_image(base, color, size=64):
@@ -86,18 +89,21 @@ class TrayController:
             if title != self.icon.title:
                 self.icon.title = title
         except Exception:
+            log.debug("TrayController.update failed", exc_info=True)
             pass
 
     def refresh_menu(self):
         try:
             self.icon.update_menu()
         except Exception:
+            log.debug("TrayController.refresh_menu failed", exc_info=True)
             pass
 
     def stop(self):
         try:
             self.icon.stop()
         except Exception:
+            log.debug("TrayController.stop failed", exc_info=True)
             pass
         if self._thread is not None:
             self._thread.join(timeout=2.0)

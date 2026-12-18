@@ -20,9 +20,12 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
+import app_log
 from ui import activity_logic as logic
 from ui import components as ui
 from ui import icons, layout, theme, tokens
+
+log = app_log.get(__name__)
 
 SEARCH_DELAY_MS = 180
 STATUS_CLEAR_MS = 8000
@@ -669,6 +672,7 @@ class ActivityPage(ui.Page):
         try:
             return self.app.aliases()
         except Exception as exc:
+            log.warning("ActivityPage._read_aliases failed", exc_info=True)
             print(f"[WARNING] Could not read the aliases: {exc}")
             return {}
 
@@ -759,6 +763,7 @@ class ActivityPage(ui.Page):
         try:
             choices = list(self.app.command_choices())
         except Exception as exc:
+            log.debug("ActivityPage.open_map failed", exc_info=True)
             self._set_status(f"Could not list the commands: {exc}", ok=False)
             return
         heard = record.heard

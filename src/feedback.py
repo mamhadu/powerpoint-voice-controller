@@ -12,6 +12,10 @@ import struct
 import threading
 import wave
 
+import app_log
+
+log = app_log.get(__name__)
+
 try:
     import winsound
 except ImportError:  # non-Windows
@@ -73,11 +77,13 @@ def _sound(notes):
             _clip(notes), winsound.SND_MEMORY | winsound.SND_NODEFAULT)
         return
     except Exception:
+        log.debug("_sound failed", exc_info=True)
         pass
     for frequency, duration_ms in notes:   # fallback: legacy beep
         try:
             winsound.Beep(frequency, duration_ms)
         except Exception:
+            log.debug("_sound failed", exc_info=True)
             return
 
 
@@ -87,6 +93,7 @@ def _play(notes):
     try:
         threading.Thread(target=_sound, args=(notes,), daemon=True).start()
     except Exception:
+        log.debug("_play failed", exc_info=True)
         pass
 
 

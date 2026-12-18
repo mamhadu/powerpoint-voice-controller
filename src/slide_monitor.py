@@ -7,7 +7,10 @@ it on its own daemon thread and hands each *changed* state to ``on_state``
 """
 import threading
 
+import app_log
 import gui_logic
+
+log = app_log.get(__name__)
 
 
 class SlideMonitor:
@@ -48,6 +51,7 @@ class SlideMonitor:
         try:
             return gui_logic.normalize_slide_state(self._read_state())
         except Exception:
+            log.debug("SlideMonitor._read failed", exc_info=True)
             return None
 
     def _run(self):
@@ -66,6 +70,7 @@ class SlideMonitor:
                 try:
                     self._on_state(state, forced)
                 except Exception as exc:
+                    log.warning("SlideMonitor._run failed", exc_info=True)
                     print(f"[ERROR] Slide state listener failed: {exc}")
 
             self._wake.wait(self.interval)

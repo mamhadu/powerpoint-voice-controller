@@ -30,8 +30,11 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
+import app_log
 import theme as win_theme
 from ui import tokens
+
+log = app_log.get(__name__)
 
 CARD_WIDGET_STYLES = (
     "TButton", "Accent.TButton", "Big.Accent.TButton", "Big.TButton",
@@ -72,9 +75,11 @@ def init_dpi_awareness():
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)  # system aware
         except Exception:
+            log.debug("init_dpi_awareness failed", exc_info=True)
             ctypes.windll.user32.SetProcessDPIAware()
         return True
     except Exception:
+        log.debug("init_dpi_awareness failed", exc_info=True)
         return False
 
 
@@ -173,6 +178,7 @@ def _load_sv_ttk(root):
 
         sv_ttk._load_theme(ttk.Style(root))
     except Exception as exc:
+        log.warning("_load_sv_ttk failed", exc_info=True)
         print(f"[WARNING] Sun Valley theme unavailable ({exc}); "
               "using the built-in ttk theme.")
         return False
@@ -303,6 +309,7 @@ def _configure_styles(style, c):
         row = tkfont.Font(font=f.get("body")).metrics("linespace")
         style.configure("Treeview", rowheight=int(row * 1.8))
     except Exception:
+        log.debug("_configure_styles failed", exc_info=True)
         pass
 
 
@@ -374,6 +381,7 @@ def windows_build():
     try:
         return sys.getwindowsversion().build
     except Exception:
+        log.debug("windows_build failed", exc_info=True)
         return 0
 
 
@@ -412,4 +420,5 @@ def apply_window_effects(window, dark):
         win_theme.set_dark_title_bar(hwnd, dark)
         return True
     except Exception:
+        log.debug("apply_window_effects failed", exc_info=True)
         return False

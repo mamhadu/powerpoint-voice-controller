@@ -25,9 +25,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import actions
+import app_log
 import command_map
 import settings as settings_mod
 import user_aliases
+
+log = app_log.get(__name__)
 
 PROFILE_FORMAT = "ppvc-profile"
 PROFILE_VERSION = 1
@@ -82,6 +85,7 @@ def _app_version():
     try:
         from _version import __version__
     except Exception:
+        log.debug("_app_version failed", exc_info=True)
         return "unknown"
     return __version__
 

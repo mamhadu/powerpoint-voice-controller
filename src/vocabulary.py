@@ -7,6 +7,10 @@ user aliases, custom commands - register a *provider* here, and call
 """
 import threading
 
+import app_log
+
+log = app_log.get(__name__)
+
 _lock = threading.Lock()
 _providers = []
 _listeners = []
@@ -40,6 +44,7 @@ def extra_phrases():
                 if phrase and phrase not in seen:
                     seen.append(phrase)
         except Exception:
+            log.debug("extra_phrases failed", exc_info=True)
             continue
     return seen
 
@@ -65,4 +70,5 @@ def changed():
         try:
             listener()
         except Exception:
+            log.debug("changed failed", exc_info=True)
             continue

@@ -15,6 +15,7 @@ import stat
 import sys
 from pathlib import Path
 
+import app_log
 from app_paths import app_data_dir, is_app_data_folder
 
 
@@ -60,6 +61,7 @@ def reset_all():
     target = data_dir()
     if not _is_safe_target(target):
         raise ResetError(f"Refusing to delete {target}: not the app's data folder.")
+    app_log.close()        # the open log file would block the deletion
     if sys.version_info >= (3, 12):
         shutil.rmtree(target, onexc=_make_writable_and_retry)
     else:

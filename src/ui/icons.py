@@ -13,6 +13,9 @@ Usage::
     icons.make_label(parent, "mic", size=20, style="Card.TLabel")
     icons.text_for(root, "mic")              # glyph, or "Mic" without the font
 """
+import app_log
+
+log = app_log.get(__name__)
 
 ICON_FONTS = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
 
@@ -124,6 +127,7 @@ def icon_family(widget):
 
             _cached_family[key] = pick_font(tkfont.families(widget))
         except Exception:
+            log.debug("icon_family failed", exc_info=True)
             _cached_family[key] = None
     return _cached_family[key]
 
@@ -142,6 +146,7 @@ def icon_font(widget, size=16):
 
         size = theme.px(widget, size)
     except Exception:
+        log.debug("icon_font failed", exc_info=True)
         pass
     return (family, -abs(int(size)))
 
@@ -184,6 +189,7 @@ def render(name, size, color):
                   anchor="mm")
         return image
     except Exception:
+        log.debug("render failed", exc_info=True)
         return None
 
 
@@ -199,6 +205,7 @@ def image(widget, name, size=16, color="#000000"):
 
         pixels = theme.px(widget, size)
     except Exception:
+        log.debug("image failed", exc_info=True)
         pixels = size
     key = (str(widget.tk) if widget is not None else None, name, pixels,
            color)
@@ -213,6 +220,7 @@ def image(widget, name, size=16, color="#000000"):
 
         photo = ImageTk.PhotoImage(picture, master=widget)
     except Exception:
+        log.debug("image failed", exc_info=True)
         photo = None
     _image_cache[key] = photo
     return photo

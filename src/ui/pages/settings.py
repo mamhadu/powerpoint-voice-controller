@@ -7,15 +7,19 @@ EmptyState appears when nothing matches. Rows re-read their value on the
 "settings" event (another page, a profile import or the tray may change
 them).
 """
+import os
 import tkinter as tk
 import webbrowser
 from tkinter import ttk
 
+import app_log
 import settings as settings_store
 from ui import components as ui
 from ui import icons, layout
 from ui import settings_logic as logic
 from ui import theme as ui_theme
+
+log = app_log.get(__name__)
 
 PLACEHOLDER = "Find a setting"
 
@@ -346,6 +350,7 @@ class SettingsPage(ui.Page):
         try:
             statuses = self.app.installed_models()
         except Exception as exc:
+            log.warning("SettingsPage._update_storage failed", exc_info=True)
             print(f"[ERROR] Could not read the installed models: {exc}")
             return
         for status in statuses:
@@ -396,6 +401,14 @@ class SettingsPage(ui.Page):
             ("onboarding", "welcome", "first run", "wizard", "microphone"))
         ttk.Button(right, text="Run setup", style="Card.TButton",
                    command=self._run_setup).pack()
+        _card, right, _t = self._row(
+            "log", "document", "Diagnostics log",
+            "A log of what the app did and any errors. Attach it when you "
+            "report a problem.",
+            ("log", "logs", "bug", "problem", "error", "diagnostics",
+             "support", "report"))
+        ttk.Button(right, text="Open folder", style="Card.TButton",
+                   command=self._open_log_folder).pack()
 
     # ---------------- filtering ----------------
 
@@ -486,7 +499,17 @@ class SettingsPage(ui.Page):
         try:
             webbrowser.open(url)
         except Exception as exc:
+            log.warning("SettingsPage._open failed", exc_info=True)
             print(f"[WARNING] Could not open {url}: {exc}")
+
+    @staticmethod
+    def _open_log_folder():
+        folder = app_log.log_dir()
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            os.startfile(folder)
+        except OSError as exc:
+            print(f"[WARNING] Could not open {folder}: {exc}")
 
     def _run_setup(self):
         self.app.set_setting("onboarding_done", False)

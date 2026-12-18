@@ -16,10 +16,13 @@ from pynput import keyboard
 from vosk import KaldiRecognizer, Model
 
 import actions
+import app_log
 import languages
 import model_manager
 import powerpoint
 import user_aliases
+
+log = app_log.get(__name__)
 
 # ============================================================
 # CONFIGURATION
@@ -165,10 +168,12 @@ def rescan_devices(force=False):
             sd._terminate()
             sd._initialize()
         except Exception as exc:
+            log.warning("rescan_devices failed", exc_info=True)
             print(f"[AUDIO WARNING] Could not rescan the devices: {exc}")
             try:
                 sd._initialize()
             except Exception:
+                log.debug("rescan_devices failed", exc_info=True)
                 pass
             return False
     return True
@@ -385,6 +390,7 @@ def update_audio_level(data):
     try:
         target = compute_level(data)
     except Exception:
+        log.debug("update_audio_level failed", exc_info=True)
         return
     weight = LEVEL_ATTACK if target > _audio_level else LEVEL_DECAY
     _audio_level += (target - _audio_level) * weight
@@ -469,7 +475,9 @@ def get_supported_sample_rate(device):
 
             return rate
 
-        except Exception:
+        except (sd.PortAudioError, ValueError) as exc:
+            # Expected: e.g. 16 kHz is not offered, the next rate is tried.
+            log.debug("%s Hz not supported by %s: %s", rate, device["name"], exc)
             continue
 
     raise RuntimeError(
@@ -576,6 +584,7 @@ def set_language(code):
         import vocabulary
         vocabulary.changed()
     except Exception:
+        log.debug("set_language failed", exc_info=True)
         pass
     return language
 
@@ -633,6 +642,7 @@ def _match_extra(text):
         try:
             result = matcher(text)
         except Exception as error:
+            log.warning("_match_extra failed", exc_info=True)
             print(f"[MATCHER] {error}")
             continue
 
@@ -892,6 +902,7 @@ def _call_hook(hook, argument):
     try:
         hook(argument)
     except Exception as error:
+        log.warning("_call_hook failed", exc_info=True)
         print(f"[HOOK] Listener failed: {error}")
 
 
@@ -1111,6 +1122,7 @@ def execute_steps(steps):
             executed = True
 
         except Exception as error:
+            log.warning("execute_steps failed", exc_info=True)
             print(f"[COMMAND] Step {step!r} failed: {error}")
 
     return executed
@@ -1219,6 +1231,7 @@ def create_recognizer(model, sample_rate):
             print("[VOICE] Restricted command grammar enabled.")
             return recognizer
         except Exception as error:
+            log.warning("create_recognizer failed", exc_info=True)
             print(f"[VOICE] Grammar unavailable, using full vocabulary: {error}")
 
     return KaldiRecognizer(model, sample_rate)
@@ -1260,6 +1273,7 @@ def _apply_grammar(recognizer, state):
         recognizer.SetGrammar(grammar.grammar_json())
         print("[VOICE] Command grammar updated.")
     except Exception as error:
+        log.warning("_apply_grammar failed", exc_info=True)
         print(f"[VOICE] Could not update the grammar: {error}")
 
     state.reset()
@@ -1284,6 +1298,7 @@ def is_early_command(match):
             if kind == "action" and step[1] == "goto":
                 return False
     except Exception:
+        log.debug("is_early_command failed", exc_info=True)
         return False
 
     return True
@@ -1296,6 +1311,7 @@ def _handle_partial(recognizer, state):
     try:
         partial = json.loads(recognizer.PartialResult()).get("partial", "")
     except Exception:
+        log.debug("_handle_partial failed", exc_info=True)
         return
 
     partial = clean_recognized_text(partial).lower()
@@ -1322,6 +1338,7 @@ def _handle_partial(recognizer, state):
     try:
         match = match_command(partial)
     except Exception:
+        log.debug("_handle_partial failed", exc_info=True)
         return
 
     if match is None or not is_early_command(match):
@@ -1394,6 +1411,7 @@ def run_device(device, model):
     try:
         sample_rate = get_supported_sample_rate(device)
     except Exception as exc:
+        log.warning("run_device failed", exc_info=True)
         set_audio_state(AUDIO_NOT_READY)
         print(f"[AUDIO ERROR] {exc}")
         return "error"
@@ -1454,6 +1472,7 @@ def run_device(device, model):
         return "stopped"
 
     except Exception as exc:
+        log.warning("run_device failed", exc_info=True)
         set_audio_state(AUDIO_NOT_READY)
         print(f"[AUDIO ERROR] {exc}")
         return "error"
