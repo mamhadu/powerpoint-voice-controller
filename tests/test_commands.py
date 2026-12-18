@@ -1,8 +1,7 @@
-import threading
-
 import pytest
 
 import actions
+import engine_events as events
 import power_point_voice_controller as engine
 import user_aliases
 
@@ -34,8 +33,7 @@ def keys(monkeypatch):
     monkeypatch.setattr(engine, "white_screen_active", False)
     monkeypatch.setattr(engine, "_key_position", None)
     monkeypatch.setattr(engine, "_key_history", [])
-    monkeypatch.setattr(engine, "on_command", None)
-    monkeypatch.setattr(engine, "on_unmatched", None)
+    monkeypatch.setattr(engine, "on_event", None)
     engine.recognition_enabled.set()
     return log
 
@@ -180,44 +178,50 @@ def test_disabled_recognition_does_nothing(keys):
     assert keys == []
 
 
-# ---------- hooks ----------
+# ---------- events ----------
 
-def test_on_command_and_on_unmatched(keys, monkeypatch):
-    got, done = [], threading.Event()
+def commands_ran(monkeypatch):
+    """List that collects the names of the CommandRan events."""
+    names = []
 
-    def hook(kind):
-        def inner(value):
-            got.append((kind, value))
-            done.set()
-        return inner
+    def listener(event):
+        if isinstance(event, events.CommandRan):
+            names.append(event.name)
 
-    monkeypatch.setattr(engine, "on_command", hook("cmd"))
-    monkeypatch.setattr(engine, "on_unmatched", hook("unmatched"))
+    monkeypatch.setattr(engine, "on_event", listener)
+    return names
+
+
+def test_events_for_a_command_and_an_unmatched_phrase(keys, monkeypatch):
+    got = []
+    monkeypatch.setattr(engine, "on_event", got.append)
+    monkeypatch.setattr(engine, "is_powerpoint_foreground", lambda: True)
 
     engine.execute_command("next slide")
-    assert done.wait(2)
-    done.clear()
     engine.execute_command("hello there world")
-    assert done.wait(2)
-    assert got == [("cmd", "Next slide"), ("unmatched", "hello there world")]
+    assert got == [
+        events.Routed("next", "keys", True),
+        events.CommandRan("Next slide"),
+        events.Unmatched("hello there world"),
+    ]
 
 
-def test_faulty_hook_does_not_break(keys, monkeypatch):
-    done = threading.Event()
+def test_faulty_listener_does_not_break(keys, monkeypatch, capsys):
+    calls = []
 
-    def bad(_):
-        done.set()
+    def bad(event):
+        calls.append(event)
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(engine, "on_command", bad)
+    monkeypatch.setattr(engine, "on_event", bad)
     engine.execute_command("next slide")
-    assert done.wait(2)
-    assert keys == [("press", "right")]
+    assert calls and keys == [("press", "right")]
+    assert "[HOOK] Listener failed: boom" in capsys.readouterr().out
 
 
 def test_unmatched_not_called_when_disabled_or_alias_hit(keys, monkeypatch):
     calls = []
-    monkeypatch.setattr(engine, "on_unmatched", calls.append)
+    monkeypatch.setattr(engine, "on_event", calls.append)
     user_aliases.add_alias("nex fright", "next slide")
 
     engine.execute_command("nex fright")
@@ -227,8 +231,7 @@ def test_unmatched_not_called_when_disabled_or_alias_hit(keys, monkeypatch):
     finally:
         engine.recognition_enabled.set()
 
-    threading.Event().wait(0.2)
-    assert calls == []
+    assert not any(isinstance(e, events.Unmatched) for e in calls)
     assert keys == [("press", "right")]
 
 
@@ -387,8 +390,7 @@ def test_com_works_without_foreground(com, keys, monkeypatch):
 
 
 def test_com_failure_fires_no_hook(com, keys, monkeypatch):
-    fired = []
-    monkeypatch.setattr(engine, "_fire_hook", lambda hook, arg: fired.append(arg))
+    fired = commands_ran(monkeypatch)
     engine.execute_command("resume")  # not blanked: resume() returns False
     assert fired == []
     engine.execute_command("next slide")
@@ -557,8 +559,7 @@ def test_editing_view_navigates_through_com_not_keys(editing, keys):
 
 
 def test_editing_view_ignores_slideshow_only_actions(editing, keys, monkeypatch):
-    fired = []
-    monkeypatch.setattr(engine, "_fire_hook", lambda hook, arg: fired.append(arg))
+    fired = commands_ran(monkeypatch)
     for text in ["black screen", "white screen", "end presentation"]:
         engine.execute_command(text)
     assert keys == [] and editing == [] and fired == []
@@ -567,8 +568,7 @@ def test_editing_view_ignores_slideshow_only_actions(editing, keys, monkeypatch)
 def test_editing_view_failure_is_not_reported_as_done(monkeypatch, keys):
     monkeypatch.setattr(engine.powerpoint, "has_presentation", lambda: True)
     monkeypatch.setattr(engine.powerpoint, "edit_navigate", lambda name, arg=None: False)
-    fired = []
-    monkeypatch.setattr(engine, "_fire_hook", lambda hook, arg: fired.append(arg))
+    fired = commands_ran(monkeypatch)
     engine.execute_command("go to slide nine")
     assert fired == [] and keys == []
 

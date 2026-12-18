@@ -71,11 +71,11 @@ def test_final_result_executes(run, capsys):
 
 
 def test_unk_only_result_is_silence(run, capsys, monkeypatch):
-    unmatched = []
-    monkeypatch.setattr(engine, "on_unmatched", unmatched.append)
+    reported = []
+    monkeypatch.setattr(engine, "on_event", reported.append)
     run([("partial", "[unk]"), ("final", "[unk]"), ("final", "[unk] [unk]")])
     assert run.executed == []
-    assert unmatched == []
+    assert reported == []
     assert "[RECOGNIZED]" not in capsys.readouterr().out
 
 

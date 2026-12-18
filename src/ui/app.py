@@ -28,6 +28,7 @@ from tkinter import filedialog, messagebox
 import app_log
 import app_reset
 import command_map
+import engine_events
 import feedback
 import gui_logic
 import languages
@@ -163,8 +164,7 @@ class App:
         # Custom commands: matched by the engine and added to the grammar.
         command_map.register(engine)
         engine.device_chooser = self.choose_device_for_engine
-        engine.on_command = self.on_engine_command
-        engine.on_unmatched = self.on_engine_unmatched
+        engine.on_event = self.on_engine_event
 
     # ========================================================
     # Events and cross-thread posting
@@ -712,11 +712,22 @@ class App:
     # Engine hooks (daemon threads: only queue here)
     # ========================================================
 
-    def on_engine_command(self, name):
-        self.post(self._handle_command, name)
+    def on_engine_event(self, event):
+        """engine.on_event: called on the engine's thread, so only queue."""
+        self.post(self._handle_engine_event, event)
 
-    def on_engine_unmatched(self, text):
-        self.post(self._handle_unmatched, text)
+    def _handle_engine_event(self, event):
+        if isinstance(event, engine_events.Heard):
+            self.last_heard = event.text
+            self.emit("heard", event.text)
+        if isinstance(event, engine_events.Unmatched):
+            self.misheard.add(event.text)
+        for record in self.activity_log.feed(event, self.voice_enabled):
+            self.emit("activity", record)
+        if isinstance(event, engine_events.Unmatched):
+            self.emit("unrecognised", self.unrecognised_count)
+        elif isinstance(event, engine_events.CommandRan):
+            self._handle_command(event.name)
 
     def _handle_command(self, name):
         feedback.play_success()
@@ -731,12 +742,6 @@ class App:
             if self.pending_flash_after is None:
                 self.pending_flash_after = self.root.after(
                     FLASH_WAIT_MS, self._flash_timeout)
-
-    def _handle_unmatched(self, text):
-        self.misheard.add(text)
-        record = self.activity_log.mark_unmatched(text)
-        self.emit("activity", record)
-        self.emit("unrecognised", self.unrecognised_count)
 
     # ========================================================
     # Activity feed and log
@@ -768,15 +773,6 @@ class App:
         tag = gui_logic.log_tag(line)
         entry = LogEntry(stamp, line, tag)
         self.log_lines.append(entry)
-
-        if tag.startswith("recognized"):
-            heard, _early = gui_logic.split_early(
-                line[len(gui_logic.LOG_RECOGNIZED):])
-            self.last_heard = heard
-            self.emit("heard", heard)
-
-        for record in self.activity_log.feed_line(line, self.voice_enabled):
-            self.emit("activity", record)
         self.emit("log", entry)
 
     def clear_log(self):
@@ -1199,8 +1195,7 @@ class App:
         if self.quitting:
             return
         self.quitting = True
-        engine.on_command = None
-        engine.on_unmatched = None
+        engine.on_event = None
         engine.stop_event.set()
 
         if self.model_dialog is not None:

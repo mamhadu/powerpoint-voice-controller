@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import engine_events as events
 from ui import tokens
 
 # ------------------------------------------------------------
@@ -366,16 +367,12 @@ def split_early(text):
 
 
 # ------------------------------------------------------------
-# Activity feed: one record per utterance, built from the engine's log
-# lines ([RECOGNIZED] / [CONTROL] / [COMMAND]) and its on_unmatched hook.
+# Activity feed: one record per utterance, built from the engine's events
+# (engine_events: Heard / Routed / CommandRan / Unmatched).
 # ------------------------------------------------------------
 
 LOG_RECOGNIZED = "[RECOGNIZED]"
 LOG_COMMAND = "[COMMAND]"
-LOG_CONTROL = "[CONTROL]"
-
-# [COMMAND] lines that report a failed step rather than a matched command.
-_COMMAND_NOISE = ("Ignoring invalid step", "Step ")
 
 ACTIVITY_PENDING = "pending"            # heard, outcome not known yet
 ACTIVITY_MATCHED = "matched"            # a command ran
@@ -472,44 +469,43 @@ class ActivityLog:
         record.status = ACTIVITY_IGNORED
         record.note = "Voice paused" if record.paused else "No action"
 
-    def feed_line(self, line, voice_enabled=True):
-        """Process one engine log line. Returns the records that were
-        created or changed (possibly empty)."""
-        line = str(line or "")
+    def feed(self, event, voice_enabled=True):
+        """Process one engine event (engine_events). Returns the records
+        that were created or changed (possibly empty)."""
         changed = []
 
-        if line.startswith(LOG_RECOGNIZED):
-            heard, early = split_early(line[len(LOG_RECOGNIZED):])
+        if isinstance(event, events.Heard):
+            heard = str(event.text or "").strip()
             if not heard:
                 return changed
             previous = self._latest_pending()
             if previous is not None:
                 self._close(previous)
                 changed.append(previous)
-            changed.append(self._new(heard, early, paused=not voice_enabled))
-            return changed
+            changed.append(self._new(heard, event.early,
+                                     paused=not voice_enabled))
 
-        if line.startswith(LOG_CONTROL):
+        elif isinstance(event, events.Routed):
             record = self._latest_pending()
             if record is not None:
-                record.routes.append(line[len(LOG_CONTROL):].strip())
+                record.routes.append(event.describe())
                 changed.append(record)
-            return changed
 
-        if line.startswith(LOG_COMMAND):
-            name = line[len(LOG_COMMAND):].strip()
-            if not name or name.startswith(_COMMAND_NOISE):
-                return changed
+        elif isinstance(event, events.CommandRan):
             record = self._latest_pending() or self._new("")
-            record.command = name
+            record.command = event.name
             record.status = ACTIVITY_MATCHED
             changed.append(record)
+
+        elif isinstance(event, events.Unmatched):
+            changed.append(self.mark_unmatched(event.text))
+
         return changed
 
     def mark_unmatched(self, text):
         """The engine found no command for TEXT. Returns the record."""
-        # The hook arrives through another queue than the log line, so the
-        # record may already have been closed by the next utterance.
+        # Events arrive in order, so this is normally the pending record of
+        # the same phrase; otherwise (e.g. it already expired) a new one.
         record = None
         for candidate in reversed(self._records):
             if (candidate.status in (ACTIVITY_PENDING, ACTIVITY_IGNORED)

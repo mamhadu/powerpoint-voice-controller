@@ -17,6 +17,7 @@ from vosk import KaldiRecognizer, Model
 
 import actions
 import app_log
+import engine_events as events
 import languages
 import model_manager
 import powerpoint
@@ -858,10 +859,10 @@ def match_command(text):
 # EVENT HOOKS AND COMMAND EXECUTION
 # ============================================================
 
-# Optional listeners (set by the GUI). Called on a short-lived worker
-# thread so a slow or faulty listener never blocks recognition.
-on_command = None    # callable(name: str)
-on_unmatched = None  # callable(text: str)
+# Optional listener (set by the GUI): called with each engine_events event,
+# in order, on the engine's thread. It must return quickly (the GUI only
+# queues the event); an exception in it is logged and ignored.
+on_event = None      # callable(event: engine_events.EngineEvent)
 
 # Screen state set by this app (used by the key fallback, where "b" and
 # "w" toggle, and by "resume").
@@ -898,21 +899,16 @@ _SIMPLE_KEYS = {
 }
 
 
-def _call_hook(hook, argument):
-    try:
-        hook(argument)
-    except Exception as error:
-        log.warning("_call_hook failed", exc_info=True)
-        print(f"[HOOK] Listener failed: {error}")
-
-
-def _fire_hook(hook, argument):
-    if hook is None:
+def _emit(event):
+    """Give EVENT to the on_event listener, if any."""
+    listener = on_event
+    if listener is None:
         return
-
-    threading.Thread(
-        target=_call_hook, args=(hook, argument), daemon=True
-    ).start()
+    try:
+        listener(event)
+    except Exception as error:
+        log.warning("on_event listener failed for %r", event, exc_info=True)
+        print(f"[HOOK] Listener failed: {error}")
 
 
 def _set_screen(black=False, white=False):
@@ -1086,11 +1082,11 @@ _EDIT_VIEW_ACTIONS = {
 
 
 def _log_route(name, arg, route, done, reason=""):
-    """One log line saying how an action was sent and whether it worked."""
+    """Report how an action was sent and whether it worked."""
     what = name if arg is None else f"{name} {arg}"
-    result = "ok" if done else "not done"
-    suffix = f" ({reason})" if reason else ""
-    print(f"[CONTROL] {what} via {route}: {result}{suffix}")
+    event = events.Routed(what, route, done, reason)
+    print(f"[CONTROL] {event.describe()}")
+    _emit(event)
 
 
 def execute_steps(steps):
@@ -1139,7 +1135,7 @@ def execute_command(text):
     match = match_command(text)
 
     if match is None:
-        _fire_hook(on_unmatched, text)
+        _emit(events.Unmatched(text))
         return
 
     now = time.monotonic()
@@ -1154,7 +1150,7 @@ def execute_command(text):
 
     print(f"[COMMAND] {command}")
     last_command_time = now
-    _fire_hook(on_command, command)
+    _emit(events.CommandRan(command))
 
 
 # ============================================================
@@ -1345,6 +1341,7 @@ def _handle_partial(recognizer, state):
         return
 
     print(f"[RECOGNIZED] {partial} (early)")
+    _emit(events.Heard(partial, early=True))
     state.fired = partial
     execute_command(partial)
 
@@ -1380,6 +1377,7 @@ def process_audio_queue(recognizer):
             return
 
         print(f"[RECOGNIZED] {recognized_text}")
+        _emit(events.Heard(recognized_text))
         execute_command(recognized_text)
 
     elif USE_PARTIAL_RESULTS:

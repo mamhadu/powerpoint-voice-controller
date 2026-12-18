@@ -43,6 +43,12 @@ src/
   hooks) hand work to the Tk thread with `app.post(func, *args)` or
   `app.post_event(name, payload)`; `App._poll()` drains the queue every
   100 ms.
+- The engine reports to the window through one listener,
+  `engine.on_event`, with the typed events of `engine_events.py`
+  (`Heard`, `Routed`, `CommandRan`, `Unmatched`), in order. The App's
+  listener only queues them; `ActivityLog.feed(event)` builds the Activity
+  feed from them. The printed `[RECOGNIZED]`/`[COMMAND]` lines are for the
+  engine log only: nothing parses them.
 - COM calls to PowerPoint (`powerpoint.*`) can block for about 2 s:
   **never call them on the Tk thread.** The slide readout arrives through
   the `"slide"` event (read by `SlideMonitor` on its own thread).
@@ -391,8 +397,9 @@ app.emit("slide", {"slide": 3, "total": 12, "title": "Intro", "next_title": "",
 root.mainloop()
 ```
 
-Feed engine log lines with `app.log_queue.put("[RECOGNIZED] next slide")`
-and call `app.start_services()` to run the full poll loop (it also starts
+Fake the engine with `app.on_engine_event(engine_events.Heard("next slide"))`
+(then `CommandRan("Next slide")`), put text for the engine log on
+`app.log_queue`, and call `app.start_services()` to run the full poll loop (it also starts
 the tray and the F8 listener). If Tk cannot find its library in a venv set
 `TCL_LIBRARY`/`TK_LIBRARY` to the base Python's `tcl\tcl8.6` / `tcl\tk8.6`.
 Screenshots: `PrintWindow` via pywin32 on `GetParent(root.winfo_id())`
